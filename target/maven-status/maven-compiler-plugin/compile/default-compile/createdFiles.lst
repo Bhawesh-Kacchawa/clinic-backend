@@ -6,6 +6,7 @@ com/example/dentalbackend/entity/BookingStatus.class
 com/example/dentalbackend/controller/AuthController.class
 com/example/dentalbackend/dto/PublicBookingResponse.class
 com/example/dentalbackend/entity/StaffRole.class
+com/example/dentalbackend/exception/BookingUnavailableException.class
 com/example/dentalbackend/service/PublicBookingService.class
 com/example/dentalbackend/config/ProductionDataBootstrapConfiguration$ProductionDataBootstrapper.class
 com/example/dentalbackend/security/JwtAuthenticationFilter.class
@@ -15,8 +16,10 @@ com/example/dentalbackend/exception/DuplicateClinicSessionException.class
 com/example/dentalbackend/dto/PublicBookingStatusResponse.class
 com/example/dentalbackend/entity/BookingSource.class
 com/example/dentalbackend/exception/package-info.class
+com/example/dentalbackend/exception/BookingRateLimitException.class
 com/example/dentalbackend/service/PublicClinicService.class
 com/example/dentalbackend/config/package-info.class
+com/example/dentalbackend/security/TenantContext.class
 com/example/dentalbackend/service/ClinicBookingAvailability.class
 com/example/dentalbackend/service/ClinicSettingsService.class
 com/example/dentalbackend/dto/ClinicCallNextResponse.class
@@ -45,7 +48,9 @@ com/example/dentalbackend/dto/CreateWalkInBookingRequest.class
 com/example/dentalbackend/exception/SessionFullException.class
 com/example/dentalbackend/config/DevDataSeedConfiguration.class
 com/example/dentalbackend/dto/CallNextResponse.class
+com/example/dentalbackend/security/TenantContext$Scope.class
 com/example/dentalbackend/controller/StaffClinicSessionController.class
+com/example/dentalbackend/config/PublicBookingRateLimitConfig.class
 com/example/dentalbackend/service/package-info.class
 com/example/dentalbackend/service/StaffQueueService.class
 com/example/dentalbackend/controller/StaffQueueController.class
@@ -55,6 +60,7 @@ com/example/dentalbackend/controller/ClinicBookingController.class
 com/example/dentalbackend/dto/BookingSessionResponse.class
 com/example/dentalbackend/entity/SessionType.class
 com/example/dentalbackend/controller/ClinicQueueController.class
+com/example/dentalbackend/service/PublicBookingRateLimiter.class
 com/example/dentalbackend/dto/CreateAdminClinicRequest.class
 com/example/dentalbackend/dto/CallNextRequest.class
 com/example/dentalbackend/dto/PublicSessionsResponse.class
@@ -73,6 +79,7 @@ com/example/dentalbackend/exception/InvalidCredentialsException.class
 com/example/dentalbackend/exception/BookingClosedException.class
 com/example/dentalbackend/security/StaffPrincipal.class
 com/example/dentalbackend/controller/PublicClinicController.class
+com/example/dentalbackend/config/PublicBookingRateLimitConfig$1.class
 com/example/dentalbackend/security/JwtService.class
 com/example/dentalbackend/entity/BookingState.class
 com/example/dentalbackend/config/CorsConfig.class

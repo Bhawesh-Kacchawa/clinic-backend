@@ -2,6 +2,7 @@
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/CorsConfig.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/DevDataSeedConfiguration.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/ProductionDataBootstrapConfiguration.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/PublicBookingRateLimitConfig.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/SecurityConfig.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/TimeConfiguration.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/config/package-info.java
@@ -60,6 +61,8 @@
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/entity/StaffUser.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/entity/package-info.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/BookingClosedException.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/BookingRateLimitException.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/BookingUnavailableException.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/DuplicateBookingException.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/DuplicateClinicSessionException.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/exception/GlobalExceptionHandler.java
@@ -78,11 +81,13 @@
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/security/JwtAuthenticationFilter.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/security/JwtService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/security/StaffPrincipal.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/security/TenantContext.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/AdminClinicService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/AuthService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/ClinicBookingAvailability.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/ClinicBookingService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/ClinicSettingsService.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/PublicBookingRateLimiter.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/PublicBookingService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/PublicClinicService.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/service/PublicClinicSessionService.java

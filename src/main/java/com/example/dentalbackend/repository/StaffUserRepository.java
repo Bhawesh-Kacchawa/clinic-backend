@@ -10,5 +10,7 @@ public interface StaffUserRepository extends JpaRepository<StaffUser, UUID> {
 
     Optional<StaffUser> findByEmailIgnoreCase(String email);
 
+    boolean existsByEmailIgnoreCase(String email);
+
     Optional<StaffUser> findByIdAndClinic_IdAndActiveTrue(UUID id, UUID clinicId);
 }

@@ -38,6 +38,17 @@ public interface ClinicSessionRepository extends JpaRepository<ClinicSession, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select session from ClinicSession session
+            where session.id = :id
+              and session.clinic.slug = :clinicSlug
+            """)
+    Optional<ClinicSession> findByIdAndClinicSlugForUpdate(
+            @Param("id") UUID id,
+            @Param("clinicSlug") String clinicSlug
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select session from ClinicSession session
             where session.clinic.slug = :clinicSlug
               and session.date = :date
               and session.type = :type

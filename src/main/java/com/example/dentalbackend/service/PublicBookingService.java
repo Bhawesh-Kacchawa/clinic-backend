@@ -8,6 +8,7 @@ import com.example.dentalbackend.entity.Booking;
 import com.example.dentalbackend.entity.BookingSource;
 import com.example.dentalbackend.entity.BookingState;
 import com.example.dentalbackend.entity.BookingStatus;
+import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.ClinicSession;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.exception.BookingClosedException;
@@ -15,6 +16,7 @@ import com.example.dentalbackend.exception.DuplicateBookingException;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.exception.SessionFullException;
 import com.example.dentalbackend.repository.BookingRepository;
+import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -33,17 +35,20 @@ public class PublicBookingService {
 
     private final ClinicSessionRepository clinicSessionRepository;
     private final BookingRepository bookingRepository;
+    private final ClinicRepository clinicRepository;
     private final String defaultClinicSlug;
     private final Clock clock;
 
     public PublicBookingService(
             ClinicSessionRepository clinicSessionRepository,
             BookingRepository bookingRepository,
+            ClinicRepository clinicRepository,
             @Value("${demo.clinic.slug:demo-dental}") String defaultClinicSlug,
             Clock clock
     ) {
         this.clinicSessionRepository = clinicSessionRepository;
         this.bookingRepository = bookingRepository;
+        this.clinicRepository = clinicRepository;
         this.defaultClinicSlug = defaultClinicSlug;
         this.clock = clock;
     }
@@ -51,6 +56,32 @@ public class PublicBookingService {
     @Transactional
     public PublicBookingResponse createBooking(CreatePublicBookingRequest request) {
         ClinicSession session = findSessionForUpdate(request.sessionId());
+        ensureClinicAcceptsBookings(session.getClinic());
+        return createBooking(session, request);
+    }
+
+    @Transactional
+    public PublicBookingResponse createBookingForClinic(
+            String clinicSlug,
+            CreatePublicBookingRequest request
+    ) {
+        var clinic = clinicRepository.findBySlug(clinicSlug)
+                .orElseThrow(() -> new NotFoundException("Clinic not found."));
+        ensureClinicAcceptsBookings(clinic);
+        ClinicSession session = findSessionForUpdate(request.sessionId(), clinicSlug);
+        return createBooking(session, request);
+    }
+
+    private void ensureClinicAcceptsBookings(Clinic clinic) {
+        LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
+        if (!"ACTIVE".equals(clinic.getStatus())
+                || !clinic.isBookingEnabled()
+                || clinic.getPlanExpiryDate() != null && clinic.getPlanExpiryDate().isBefore(today)) {
+            throw new BookingClosedException("This clinic is not accepting bookings.");
+        }
+    }
+
+    private PublicBookingResponse createBooking(ClinicSession session, CreatePublicBookingRequest request) {
         Instant now = clock.instant();
 
         if (session.getBookingStatus() == BookingStatus.SCHEDULED
@@ -106,6 +137,10 @@ public class PublicBookingService {
     }
 
     private ClinicSession findSessionForUpdate(String sessionId) {
+        return findSessionForUpdate(sessionId, null);
+    }
+
+    private ClinicSession findSessionForUpdate(String sessionId, String clinicSlug) {
         UUID id;
         try {
             id = UUID.fromString(sessionId);
@@ -118,13 +153,15 @@ public class PublicBookingService {
             }
             LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
             return clinicSessionRepository.findByClinicSlugAndDateAndTypeForUpdate(
-                            defaultClinicSlug,
+                            clinicSlug == null ? defaultClinicSlug : clinicSlug,
                             today,
                             type
                     )
                     .orElseThrow(() -> new NotFoundException("Clinic session not found."));
         }
-        return clinicSessionRepository.findByIdForUpdate(id)
+        return (clinicSlug == null
+                ? clinicSessionRepository.findByIdForUpdate(id)
+                : clinicSessionRepository.findByIdAndClinicSlugForUpdate(id, clinicSlug))
                 .orElseThrow(() -> new NotFoundException("Clinic session not found."));
     }
 

@@ -154,4 +154,10 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("clinicId") UUID clinicId,
             @Param("date") LocalDate date
     );
+
+    long countBySession_Clinic_IdAndSession_DateGreaterThanEqualAndSession_DateLessThan(
+            UUID clinicId,
+            LocalDate startDate,
+            LocalDate endDate
+    );
 }

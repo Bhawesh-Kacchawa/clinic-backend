@@ -3,11 +3,13 @@ package com.example.dentalbackend.service;
 import com.example.dentalbackend.dto.CreatePublicBookingRequest;
 import com.example.dentalbackend.entity.Booking;
 import com.example.dentalbackend.entity.BookingStatus;
+import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.ClinicSession;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.exception.BookingClosedException;
 import com.example.dentalbackend.exception.SessionFullException;
 import com.example.dentalbackend.repository.BookingRepository;
+import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +34,8 @@ class PublicBookingServiceTest {
         Instant noonInIndia = Instant.parse("2026-11-25T06:30:00Z");
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = new ClinicSession();
+        Clinic clinic = new Clinic();
+        session.setClinic(clinic);
         session.setType(SessionType.MORNING);
         session.setDate(LocalDate.of(2026, 11, 25));
         session.setBookingStatus(BookingStatus.OPEN);
@@ -43,6 +47,7 @@ class PublicBookingServiceTest {
         PublicBookingService service = new PublicBookingService(
                 sessionRepository,
                 bookingRepository,
+                mock(ClinicRepository.class),
                 "clinic",
                 Clock.fixed(noonInIndia, ZoneId.of("UTC"))
         );
@@ -63,6 +68,8 @@ class PublicBookingServiceTest {
     void reopenedMorningAcceptsBookingsUntilFullAndExpiresNextDay() {
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = new ClinicSession();
+        Clinic clinic = new Clinic();
+        session.setClinic(clinic);
         session.setId(sessionId);
         session.setType(SessionType.MORNING);
         session.setDate(LocalDate.of(2026, 11, 25));
@@ -79,7 +86,7 @@ class PublicBookingServiceTest {
                 sessionId.toString(), "Patient", "5550000000", null
         );
         PublicBookingService service = new PublicBookingService(
-                sessionRepository, bookingRepository, "clinic",
+                sessionRepository, bookingRepository, mock(ClinicRepository.class), "clinic",
                 Clock.fixed(Instant.parse("2026-11-25T06:30:00Z"), ZoneId.of("UTC"))
         );
 
@@ -88,7 +95,7 @@ class PublicBookingServiceTest {
         assertThrows(SessionFullException.class, () -> service.createBooking(request));
 
         PublicBookingService nextDay = new PublicBookingService(
-                sessionRepository, bookingRepository, "clinic",
+                sessionRepository, bookingRepository, mock(ClinicRepository.class), "clinic",
                 Clock.fixed(Instant.parse("2026-11-25T18:30:00Z"), ZoneId.of("UTC"))
         );
         assertThrows(BookingClosedException.class, () -> nextDay.createBooking(request));

@@ -36,3 +36,16 @@ Staff queue changes are recorded in the clinic-scoped audit log with staff ID, t
 Queue actions that affect more than one booking (such as advancing or skipping into the next token) are audited as one operation and are reverted together by undo. An undone walk-in is retained as a cancelled booking so its audit history and token number remain intact.
 
 Set `JWT_SECRET` to a private Base64-encoded key of at least 256 bits outside local development. The built-in key is for development only and must not be used in production. `/api/public/**` remains accessible without authentication.
+
+## Public clinic, settings, and administration APIs
+
+The public clinic profile and booking endpoints do not require a login:
+
+- `GET /api/public/clinics/{slug}` returns clinic name/logo/contact details, today's booking availability, the next future booking opening time (or `null`), and the configured morning/evening shift times.
+- `POST /api/public/clinics/{slug}/appointments` accepts the same JSON as `POST /api/public/bookings` (`sessionId`, `patientName`, `phone`, and optional `address`) and returns the same booking response. The slug is checked against the selected session's clinic. Suspended clinics, disabled booking, and expired plans cannot accept online appointments.
+
+Clinic staff can read or replace their clinic's booking settings using `GET` and `PUT /api/clinic/settings`. The JSON contains `morningStart`, `morningEnd`, `eveningStart`, `eveningEnd`, `maxPerShift`, `avgMinutesPerPatient`, `bookingOpenTime`, and `bookingEnabled`. Times are local `HH:mm` values in Asia/Kolkata.
+
+Super-admin users authenticate through the same `/api/auth/login` endpoint and receive `role: "SUPER_ADMIN"` in the response. Only that role can access `/api/admin/clinics` to list/create clinics and update clinic status or plan. A newly created clinic gets a doctor account whose temporary password is the submitted `tempPassword`.
+
+When running with the `prod` Spring profile, initial clinic/doctor settings may be supplied with `app.bootstrap.clinic-name`, `app.bootstrap.clinic-slug`, `app.bootstrap.doctor-name`, `app.bootstrap.doctor-email`, and `app.bootstrap.doctor-password`. Configure `app.bootstrap.super-admin-email` and `app.bootstrap.super-admin-password` together to provision a super-admin account; `app.bootstrap.super-admin-name` is optional. Passwords are stored as BCrypt hashes.

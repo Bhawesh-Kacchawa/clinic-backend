@@ -2,6 +2,7 @@ package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.LoginRequest;
 import com.example.dentalbackend.dto.LoginResponse;
+import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.StaffUser;
 import com.example.dentalbackend.exception.InvalidCredentialsException;
 import com.example.dentalbackend.repository.StaffUserRepository;
@@ -10,21 +11,31 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+
 @Service
 public class AuthService {
+
+    private static final ZoneId CLINIC_TIME_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final StaffUserRepository staffUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final Clock clock;
 
     public AuthService(
             StaffUserRepository staffUserRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService
+            JwtService jwtService,
+            Clock clock
     ) {
         this.staffUserRepository = staffUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -35,11 +46,24 @@ public class AuthService {
                 .orElseThrow(InvalidCredentialsException::new);
 
         String token = jwtService.createToken(staffUser);
+        Clinic clinic = staffUser.getClinic();
+        LocalDate today = clock.instant().atZone(CLINIC_TIME_ZONE).toLocalDate();
+        boolean planExpired = clinic != null
+                && clinic.getPlanExpiryDate() != null
+                && clinic.getPlanExpiryDate().isBefore(today);
+        Long daysLeft = clinic == null || clinic.getPlanExpiryDate() == null
+                ? null
+                : Math.max(0, ChronoUnit.DAYS.between(today, clinic.getPlanExpiryDate()));
         return new LoginResponse(
                 token,
                 token,
                 "Bearer",
-                jwtService.getExpirationSeconds()
+                jwtService.getExpirationSeconds(),
+                staffUser.getRole().name(),
+                clinic == null ? null : clinic.getId(),
+                clinic == null ? null : clinic.getName(),
+                planExpired,
+                daysLeft
         );
     }
 }

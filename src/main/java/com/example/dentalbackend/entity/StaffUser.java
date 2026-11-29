@@ -34,8 +34,8 @@ public class StaffUser {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "clinic_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "clinic_id")
     private Clinic clinic;
 
     @Column(name = "full_name", nullable = false, length = 150)

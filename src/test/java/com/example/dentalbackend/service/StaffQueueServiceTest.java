@@ -16,6 +16,8 @@ import com.example.dentalbackend.repository.AuditLogRepository;
 import com.example.dentalbackend.repository.BookingRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
+import com.example.dentalbackend.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +46,8 @@ import static org.mockito.Mockito.times;
 class StaffQueueServiceTest {
 
     private static final UUID STAFF_ID = UUID.randomUUID();
+    private UUID tenantId;
+    private TenantContext.Scope tenantScope;
 
     @Mock
     private BookingRepository bookingRepository;
@@ -62,6 +66,8 @@ class StaffQueueServiceTest {
 
     @BeforeEach
     void setUpActor() {
+        tenantId = UUID.randomUUID();
+        tenantScope = TenantContext.use(tenantId);
         StaffUser staffUser = new StaffUser();
         staffUser.setId(STAFF_ID);
         staffUser.setClinic(new Clinic());
@@ -71,9 +77,14 @@ class StaffQueueServiceTest {
         )).thenReturn(Optional.of(staffUser));
     }
 
+    @AfterEach
+    void clearTenant() {
+        tenantScope.close();
+    }
+
     @Test
     void callNextCompletesCurrentBookingAndStartsNextBookedBooking() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking current = booking(sessionId, 1, BookingState.SERVING);
         Booking next = booking(sessionId, 2, BookingState.BOOKED);
@@ -117,7 +128,7 @@ class StaffQueueServiceTest {
 
     @Test
     void callNextHandlesEmptyQueue() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         when(clinicSessionRepository.findByIdAndClinic_IdForUpdate(sessionId, clinicId))
                 .thenReturn(Optional.of(session(sessionId)));
@@ -141,7 +152,7 @@ class StaffQueueServiceTest {
 
     @Test
     void manuallyServingCalledBookingCompletesCurrentPatientAndStartsSelectedPatient() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Clinic clinic = new Clinic();
         clinic.setSlug("demo-dental");
@@ -186,7 +197,7 @@ class StaffQueueServiceTest {
 
     @Test
     void callNextByClinicAndSessionTypeReturnsUpdatedQueue() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking current = booking(sessionId, 1, BookingState.SERVING);
         Booking next = booking(sessionId, 2, BookingState.BOOKED);
@@ -221,7 +232,7 @@ class StaffQueueServiceTest {
 
     @Test
     void skippingServingBookingMarksSkippedAndStartsNextBookedBooking() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking skipped = booking(sessionId, 1, BookingState.SERVING);
         Booking next = booking(sessionId, 2, BookingState.BOOKED);
@@ -262,7 +273,7 @@ class StaffQueueServiceTest {
 
     @Test
     void requeuePlacesSkippedBookingMidpointAfterServingWithoutChangingToken() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking serving = booking(sessionId, 1, BookingState.SERVING);
         serving.setQueueOrder(10);
@@ -291,7 +302,7 @@ class StaffQueueServiceTest {
 
     @Test
     void requeueRebalancesWhenThereIsNoIntegerMidpoint() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking serving = booking(sessionId, 1, BookingState.SERVING);
         serving.setQueueOrder(10);
@@ -318,7 +329,7 @@ class StaffQueueServiceTest {
 
     @Test
     void noShowMovesBookedTokenToNoShow() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking booking = booking(sessionId, 1, BookingState.BOOKED);
         when(bookingRepository.findByIdAndSession_Clinic_Id(booking.getId(), clinicId))
@@ -337,7 +348,7 @@ class StaffQueueServiceTest {
 
     @Test
     void undoRestoresLastBookingActionAndWritesUndoAuditEntry() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         Booking booking = booking(sessionId, 1, BookingState.CALLED);
         booking.setQueueOrder(20);
@@ -385,7 +396,7 @@ class StaffQueueServiceTest {
 
     @Test
     void undoingSkipAlsoRevertsTheAutomaticCallFromThatQueueAction() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         UUID operationId = UUID.randomUUID();
         Booking skipped = booking(sessionId, 1, BookingState.SKIPPED);
@@ -443,7 +454,7 @@ class StaffQueueServiceTest {
 
     @Test
     void walkInGetsNextTokenAndIsAppendedToQueue() {
-        UUID clinicId = UUID.randomUUID();
+        UUID clinicId = tenantId;
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = session(sessionId);
         session.setMaxAppointments(10);

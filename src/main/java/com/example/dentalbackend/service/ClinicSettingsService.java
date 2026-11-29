@@ -6,6 +6,7 @@ import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.exception.InvalidStaffRequestException;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.ClinicRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,11 +23,13 @@ public class ClinicSettingsService {
 
     @Transactional(readOnly = true)
     public ClinicSettingsResponse getSettings(UUID clinicId) {
+        TenantContext.verifyClinicId(clinicId);
         return toResponse(findClinic(clinicId));
     }
 
     @Transactional
     public ClinicSettingsResponse updateSettings(UUID clinicId, ClinicSettingsRequest request) {
+        TenantContext.verifyClinicId(clinicId);
         if (!request.morningStart().isBefore(request.morningEnd())) {
             throw new InvalidStaffRequestException("morningStart must be before morningEnd.");
         }

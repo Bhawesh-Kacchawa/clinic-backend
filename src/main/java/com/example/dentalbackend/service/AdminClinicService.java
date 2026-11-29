@@ -13,7 +13,9 @@ import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.BookingRepository;
 import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,14 +56,19 @@ public class AdminClinicService {
         LocalDate monthStart = clock.instant().atZone(CLINIC_TIME_ZONE).toLocalDate().withDayOfMonth(1);
         LocalDate nextMonthStart = monthStart.plusMonths(1);
         return clinicRepository.findAll().stream()
-                .map(clinic -> toResponse(
-                        clinic,
-                        bookingRepository.countBySession_Clinic_IdAndSession_DateGreaterThanEqualAndSession_DateLessThan(
-                                clinic.getId(),
-                                monthStart,
-                                nextMonthStart
-                        )
-                ))
+                .map(clinic -> {
+                    try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+                        return toResponse(
+                                clinic,
+                                bookingRepository
+                                        .countBySession_Clinic_IdAndSession_DateGreaterThanEqualAndSession_DateLessThan(
+                                                TenantContext.requireClinicId(),
+                                                monthStart,
+                                                nextMonthStart
+                                        )
+                        );
+                    }
+                })
                 .toList();
     }
 
@@ -81,43 +88,60 @@ public class AdminClinicService {
         clinic.setPlan(request.plan().trim());
         clinic.setPlanExpiryDate(request.planExpiryDate());
         clinic.setStatus(ClinicStatus.ACTIVE.name());
-        clinic = clinicRepository.save(clinic);
+        try {
+            clinic = clinicRepository.saveAndFlush(clinic);
+        } catch (DataIntegrityViolationException exception) {
+            if (exception.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "uk_clinic_slug".equals(violation.getConstraintName())) {
+                throw new InvalidStaffRequestException("A clinic with this slug already exists.");
+            }
+            throw exception;
+        }
 
-        StaffUser doctor = new StaffUser();
-        doctor.setClinic(clinic);
-        doctor.setFullName(request.doctorName().trim());
-        doctor.setEmail(email);
-        doctor.setPasswordHash(passwordEncoder.encode(request.tempPassword()));
-        doctor.setRole(StaffRole.DOCTOR);
-        staffUserRepository.save(doctor);
+        try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            StaffUser doctor = new StaffUser();
+            doctor.setClinic(clinic);
+            doctor.setFullName(request.doctorName().trim());
+            doctor.setEmail(email);
+            doctor.setPasswordHash(passwordEncoder.encode(request.tempPassword()));
+            doctor.setRole(StaffRole.DOCTOR);
+            staffUserRepository.save(doctor);
+        }
         return toResponse(clinic, 0);
     }
 
     @Transactional
     public AdminClinicResponse updateStatus(UUID clinicId, UpdateClinicStatusRequest request) {
-        Clinic clinic = findClinic(clinicId);
-        clinic.setStatus(request.status().name());
-        return toResponse(clinicRepository.save(clinic), appointmentsThisMonth(clinicId));
+        if (request.status() == ClinicStatus.EXPIRED) {
+            throw new InvalidStaffRequestException("Status must be ACTIVE or SUSPENDED.");
+        }
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            Clinic clinic = findClinic();
+            clinic.setStatus(request.status().name());
+            return toResponse(clinicRepository.save(clinic), appointmentsThisMonth());
+        }
     }
 
     @Transactional
     public AdminClinicResponse updatePlan(UUID clinicId, UpdateClinicPlanRequest request) {
-        Clinic clinic = findClinic(clinicId);
-        clinic.setPlan(request.plan().trim());
-        clinic.setPlanExpiryDate(request.planExpiryDate());
-        clinic.setMessagingEnabled(request.messagingEnabled());
-        return toResponse(clinicRepository.save(clinic), appointmentsThisMonth(clinicId));
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            Clinic clinic = findClinic();
+            clinic.setPlan(request.plan().trim());
+            clinic.setPlanExpiryDate(request.planExpiryDate());
+            clinic.setMessagingEnabled(request.messagingEnabled());
+            return toResponse(clinicRepository.save(clinic), appointmentsThisMonth());
+        }
     }
 
-    private Clinic findClinic(UUID clinicId) {
-        return clinicRepository.findById(clinicId)
+    private Clinic findClinic() {
+        return clinicRepository.findById(TenantContext.requireClinicId())
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
     }
 
-    private long appointmentsThisMonth(UUID clinicId) {
+    private long appointmentsThisMonth() {
         LocalDate monthStart = clock.instant().atZone(CLINIC_TIME_ZONE).toLocalDate().withDayOfMonth(1);
         return bookingRepository.countBySession_Clinic_IdAndSession_DateGreaterThanEqualAndSession_DateLessThan(
-                clinicId,
+                TenantContext.requireClinicId(),
                 monthStart,
                 monthStart.plusMonths(1)
         );

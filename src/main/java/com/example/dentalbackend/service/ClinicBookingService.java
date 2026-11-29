@@ -2,6 +2,7 @@ package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.ClinicBookingDto;
 import com.example.dentalbackend.repository.BookingRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ public class ClinicBookingService {
 
     @Transactional(readOnly = true)
     public List<ClinicBookingDto> getBookings(UUID clinicId, LocalDate requestedDate) {
+        TenantContext.verifyClinicId(clinicId);
         LocalDate date = requestedDate == null
                 ? LocalDate.now(CLINIC_TIME_ZONE)
                 : requestedDate;

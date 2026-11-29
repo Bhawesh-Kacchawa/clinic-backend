@@ -1,6 +1,7 @@
 package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.CreatePublicBookingRequest;
+import com.example.dentalbackend.dto.PublicClinicResponse;
 import com.example.dentalbackend.entity.Booking;
 import com.example.dentalbackend.entity.BookingStatus;
 import com.example.dentalbackend.entity.Clinic;
@@ -35,6 +36,7 @@ class PublicBookingServiceTest {
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = new ClinicSession();
         Clinic clinic = new Clinic();
+        clinic.setId(UUID.randomUUID());
         session.setClinic(clinic);
         session.setType(SessionType.MORNING);
         session.setDate(LocalDate.of(2026, 11, 25));
@@ -43,11 +45,15 @@ class PublicBookingServiceTest {
 
         ClinicSessionRepository sessionRepository = mock(ClinicSessionRepository.class);
         BookingRepository bookingRepository = mock(BookingRepository.class);
-        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findClinicIdBySessionId(sessionId)).thenReturn(Optional.of(clinic.getId()));
+        when(sessionRepository.findByIdAndClinic_IdForUpdate(sessionId, clinic.getId()))
+                .thenReturn(Optional.of(session));
+        PublicClinicService publicClinicService = availableClinic(clinic);
         PublicBookingService service = new PublicBookingService(
                 sessionRepository,
                 bookingRepository,
                 mock(ClinicRepository.class),
+                publicClinicService,
                 "clinic",
                 Clock.fixed(noonInIndia, ZoneId.of("UTC"))
         );
@@ -69,6 +75,7 @@ class PublicBookingServiceTest {
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = new ClinicSession();
         Clinic clinic = new Clinic();
+        clinic.setId(UUID.randomUUID());
         session.setClinic(clinic);
         session.setId(sessionId);
         session.setType(SessionType.MORNING);
@@ -80,24 +87,35 @@ class PublicBookingServiceTest {
 
         ClinicSessionRepository sessionRepository = mock(ClinicSessionRepository.class);
         BookingRepository bookingRepository = mock(BookingRepository.class);
-        when(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findClinicIdBySessionId(sessionId)).thenReturn(Optional.of(clinic.getId()));
+        when(sessionRepository.findByIdAndClinic_IdForUpdate(sessionId, clinic.getId()))
+                .thenReturn(Optional.of(session));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PublicClinicService publicClinicService = availableClinic(clinic);
         CreatePublicBookingRequest request = new CreatePublicBookingRequest(
                 sessionId.toString(), "Patient", "5550000000", null
         );
         PublicBookingService service = new PublicBookingService(
-                sessionRepository, bookingRepository, mock(ClinicRepository.class), "clinic",
+                sessionRepository, bookingRepository, mock(ClinicRepository.class), publicClinicService, "clinic",
                 Clock.fixed(Instant.parse("2026-11-25T06:30:00Z"), ZoneId.of("UTC"))
         );
 
         assertEquals(1, service.createBooking(request).tokenNo());
-        when(bookingRepository.countActiveBySessionId(sessionId)).thenReturn(1L);
+        when(bookingRepository.countActiveBySessionIdAndClinicId(sessionId, clinic.getId())).thenReturn(1L);
         assertThrows(SessionFullException.class, () -> service.createBooking(request));
 
         PublicBookingService nextDay = new PublicBookingService(
-                sessionRepository, bookingRepository, mock(ClinicRepository.class), "clinic",
+                sessionRepository, bookingRepository, mock(ClinicRepository.class), publicClinicService, "clinic",
                 Clock.fixed(Instant.parse("2026-11-25T18:30:00Z"), ZoneId.of("UTC"))
         );
         assertThrows(BookingClosedException.class, () -> nextDay.createBooking(request));
+    }
+
+    private PublicClinicService availableClinic(Clinic clinic) {
+        PublicClinicService service = mock(PublicClinicService.class);
+        PublicClinicResponse response = mock(PublicClinicResponse.class);
+        when(response.bookingAvailable()).thenReturn(true);
+        when(service.getClinic(clinic)).thenReturn(response);
+        return service;
     }
 }

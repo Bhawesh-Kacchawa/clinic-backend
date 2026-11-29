@@ -48,12 +48,13 @@ public class AuthService {
         String token = jwtService.createToken(staffUser);
         Clinic clinic = staffUser.getClinic();
         LocalDate today = clock.instant().atZone(CLINIC_TIME_ZONE).toLocalDate();
-        boolean planExpired = clinic != null
-                && clinic.getPlanExpiryDate() != null
-                && clinic.getPlanExpiryDate().isBefore(today);
+        Boolean planExpired = clinic == null ? null
+                : "SUSPENDED".equals(clinic.getStatus())
+                || "EXPIRED".equals(clinic.getStatus())
+                || clinic.getPlanExpiryDate() != null && clinic.getPlanExpiryDate().isBefore(today);
         Long daysLeft = clinic == null || clinic.getPlanExpiryDate() == null
                 ? null
-                : Math.max(0, ChronoUnit.DAYS.between(today, clinic.getPlanExpiryDate()));
+                : ChronoUnit.DAYS.between(today, clinic.getPlanExpiryDate());
         return new LoginResponse(
                 token,
                 token,

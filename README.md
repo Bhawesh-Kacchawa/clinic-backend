@@ -13,7 +13,7 @@ Staff can sign in with `POST /api/auth/login` using an email address and passwor
 }
 ```
 
-The response contains the same Bearer JWT in both `accessToken` and `token` fields for dashboard compatibility. Send it as `Authorization: Bearer <token>` when calling `/api/staff/**`. Tokens include the staff ID, clinic ID, and role and expire after `JWT_EXPIRATION_SECONDS` (one hour by default). Staff booking and session queries use the clinic ID in the verified token.
+The response contains the same Bearer JWT in both `accessToken` and `token` fields for dashboard compatibility. It also contains `role`, `clinicId`, `clinicName`, `planExpired`, and `daysLeft`. A suspended or expired clinic, or a plan expiry date before today in Asia/Kolkata, sets `planExpired` to true; `daysLeft` is signed and is null when no expiry date is set. The four clinic fields are null for a super-admin. Send the JWT as `Authorization: Bearer <token>` when calling `/api/staff/**`. Tokens include the staff ID, clinic ID, and role and expire after `JWT_EXPIRATION_SECONDS` (one hour by default). Staff booking and session queries use the clinic ID in the verified token.
 
 All staff passwords must be stored as BCrypt hashes. The development seed account is configured by `DEMO_DOCTOR_EMAIL` and `DEMO_DOCTOR_PASSWORD`.
 
@@ -35,17 +35,27 @@ Staff queue changes are recorded in the clinic-scoped audit log with staff ID, t
 
 Queue actions that affect more than one booking (such as advancing or skipping into the next token) are audited as one operation and are reverted together by undo. An undone walk-in is retained as a cancelled booking so its audit history and token number remain intact.
 
-Set `JWT_SECRET` to a private Base64-encoded key of at least 256 bits outside local development. The built-in key is for development only and must not be used in production. `/api/public/**` remains accessible without authentication.
+Set `JWT_SECRET` to a private Base64-encoded key of at least 256 bits. Only the `dev` profile supplies a development default; other profiles require an explicit key. `/api/public/**` remains accessible without authentication.
 
 ## Public clinic, settings, and administration APIs
 
 The public clinic profile and booking endpoints do not require a login:
 
-- `GET /api/public/clinics/{slug}` returns clinic name/logo/contact details, today's booking availability, the next future booking opening time (or `null`), and the configured morning/evening shift times.
-- `POST /api/public/clinics/{slug}/appointments` accepts the same JSON as `POST /api/public/bookings` (`sessionId`, `patientName`, `phone`, and optional `address`) and returns the same booking response. The slug is checked against the selected session's clinic. Suspended clinics, disabled booking, and expired plans cannot accept online appointments.
+- `GET /api/public/clinics/{slug}` returns clinic name/logo/contact details, today's `bookingAvailable`, a `message` explaining unavailability, the next eligible opening time today (or `null`), and the configured morning/evening shift times.
+- `POST /api/public/clinics/{slug}/appointments` accepts the same JSON as `POST /api/public/bookings` (`sessionId`, `patientName`, `phone`, and optional `address`) and returns the same booking response. The slug is checked against the selected session's clinic. When today's profile says booking is unavailable, both POST routes return 403 with the same message, even for a future session.
 
-Clinic staff can read or replace their clinic's booking settings using `GET` and `PUT /api/clinic/settings`. The JSON contains `morningStart`, `morningEnd`, `eveningStart`, `eveningEnd`, `maxPerShift`, `avgMinutesPerPatient`, `bookingOpenTime`, and `bookingEnabled`. Times are local `HH:mm` values in Asia/Kolkata.
+Both public booking POST routes share a rolling limit of five requests per minute per remote IP, including invalid or rejected requests. Further requests return 429. Limits are stored in PostgreSQL and shared across app instances; expired entries are periodically removed. The application uses the direct remote address and does not trust forwarded IP headers, so a reverse proxy must be configured to expose the actual client address through a trusted server configuration if per-client limiting is needed behind it.
 
-Super-admin users authenticate through the same `/api/auth/login` endpoint and receive `role: "SUPER_ADMIN"` in the response. Only that role can access `/api/admin/clinics` to list/create clinics and update clinic status or plan. A newly created clinic gets a doctor account whose temporary password is the submitted `tempPassword`.
+The legacy public booking and booking-status routes remain accessible using a session or booking UUID without a login. Treat those UUIDs as bearer capabilities: anyone who has one can use the corresponding public operation.
+
+Clinic staff can read `GET /api/clinic/settings`; only doctors can replace settings with `PUT /api/clinic/settings`. The JSON contains `morningStart`, `morningEnd`, `eveningStart`, `eveningEnd`, `maxPerShift`, `avgMinutesPerPatient`, `bookingOpenTime`, and `bookingEnabled`. Times are local `HH:mm` values in Asia/Kolkata.
+
+Super-admin users authenticate through the same `/api/auth/login` endpoint and receive `role: "SUPER_ADMIN"` in the response. Only that role can access `/api/admin/clinics` to list/create clinics and update clinic status or plan. The clinic list includes `messagingEnabled` and `appointmentsThisMonth`. New clinic slugs must be unique and contain only lowercase letters, digits, and hyphens. A newly created clinic gets the default booking settings and a doctor account whose temporary password is the submitted `tempPassword`, in the same transaction.
 
 When running with the `prod` Spring profile, initial clinic/doctor settings may be supplied with `app.bootstrap.clinic-name`, `app.bootstrap.clinic-slug`, `app.bootstrap.doctor-name`, `app.bootstrap.doctor-email`, and `app.bootstrap.doctor-password`. Configure `app.bootstrap.super-admin-email` and `app.bootstrap.super-admin-password` together to provision a super-admin account; `app.bootstrap.super-admin-name` is optional. Passwords are stored as BCrypt hashes.
+
+Migration V7 backfills booking clinic IDs from their sessions and audit clinic IDs from the referenced booking or actor. It fails instead of assigning an unknown tenant if an audit row cannot be resolved, or if an existing session references a doctor from another clinic. Resolve such data before retrying the migration.
+
+Tenant isolation is enforced by the application services, not PostgreSQL row-level security. Generic JPA repository methods remain available and must not be used for tenant data without an ownership check.
+
+To run the tenant-isolation integration tests, set `TENANT_TEST_DB_URL` and `TENANT_TEST_DB_USER` to a dedicated empty PostgreSQL database and run `./mvnw -Dtest=TenantIsolationPostgresTest test`. The test applies Flyway migrations to that database.

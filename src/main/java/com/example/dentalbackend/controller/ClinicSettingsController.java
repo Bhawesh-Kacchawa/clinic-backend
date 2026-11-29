@@ -3,6 +3,7 @@ package com.example.dentalbackend.controller;
 import com.example.dentalbackend.dto.ClinicSettingsRequest;
 import com.example.dentalbackend.dto.ClinicSettingsResponse;
 import com.example.dentalbackend.security.StaffPrincipal;
+import com.example.dentalbackend.security.TenantContext;
 import com.example.dentalbackend.service.ClinicSettingsService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,7 +25,7 @@ public class ClinicSettingsController {
 
     @GetMapping
     public ClinicSettingsResponse getSettings(@AuthenticationPrincipal StaffPrincipal principal) {
-        return clinicSettingsService.getSettings(principal.clinicId());
+        return clinicSettingsService.getSettings(TenantContext.requireClinicId());
     }
 
     @PutMapping
@@ -32,6 +33,6 @@ public class ClinicSettingsController {
             @AuthenticationPrincipal StaffPrincipal principal,
             @Valid @RequestBody ClinicSettingsRequest request
     ) {
-        return clinicSettingsService.updateSettings(principal.clinicId(), request);
+        return clinicSettingsService.updateSettings(TenantContext.requireClinicId(), request);
     }
 }

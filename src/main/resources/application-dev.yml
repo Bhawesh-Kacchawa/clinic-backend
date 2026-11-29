@@ -1,3 +1,7 @@
+app:
+  jwt:
+    secret: ${JWT_SECRET:ZGVudGFsLWJhY2tlbmQtZGV2ZWxvcG1lbnQtb25seS1zZWNyZXQtY2hhbmdlLWJlZm9yZS1kZXBsb3k=}
+
 demo:
   clinic:
     slug: ${DEMO_CLINIC_SLUG:demo-dental}

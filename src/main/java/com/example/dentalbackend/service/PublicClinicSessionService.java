@@ -6,6 +6,7 @@ import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +42,14 @@ public class PublicClinicSessionService {
 
         Clinic clinic = clinicRepository.findBySlug(clinicSlug)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
-        List<PublicSessionDto> sessions = clinicSessionRepository.findPublicSessions(clinic.getId(), today).stream()
+        try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            return getTodaysSessions(today, serverTime);
+        }
+    }
+
+    private PublicSessionsResponse getTodaysSessions(LocalDate today, Instant serverTime) {
+        List<PublicSessionDto> sessions = clinicSessionRepository
+                .findPublicSessions(TenantContext.requireClinicId(), today).stream()
                 .map(session -> new PublicSessionDto(
                         session.id(),
                         session.type(),

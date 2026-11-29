@@ -10,6 +10,8 @@ import com.example.dentalbackend.repository.BookingRepository;
 import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
+import com.example.dentalbackend.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -29,9 +31,19 @@ import static org.mockito.Mockito.when;
 
 class StaffClinicSessionServiceTest {
 
+    private TenantContext.Scope tenantScope;
+
+    @AfterEach
+    void clearTenant() {
+        if (tenantScope != null) {
+            tenantScope.close();
+        }
+    }
+
     @Test
     void opensTodaysMorningAfterNoonAndClearsOverrideOnPause() {
         UUID clinicId = UUID.randomUUID();
+        tenantScope = TenantContext.use(clinicId);
         LocalDate date = LocalDate.of(2026, 11, 25);
         ClinicSession session = new ClinicSession();
         session.setId(UUID.randomUUID());
@@ -60,6 +72,7 @@ class StaffClinicSessionServiceTest {
     @Test
     void openingBeforeNoonDoesNotOverrideAutomaticCutoff() {
         UUID clinicId = UUID.randomUUID();
+        tenantScope = TenantContext.use(clinicId);
         UUID sessionId = UUID.randomUUID();
         ClinicSession session = new ClinicSession();
         session.setDoctor(new StaffUser());

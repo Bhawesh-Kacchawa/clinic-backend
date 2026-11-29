@@ -10,6 +10,7 @@ import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,13 +18,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class PublicClinicService {
 
     private static final ZoneId CLINIC_TIME_ZONE = ZoneId.of("Asia/Kolkata");
-    private static final String UNAVAILABLE_MESSAGE = "Online booking is currently unavailable.";
+    private static final String UNAVAILABLE_MESSAGE = "Booking is temporarily unavailable";
+    private static final String CLOSED_MESSAGE = "Bookings are closed for today";
+    private static final DateTimeFormatter OPENING_TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
     private final ClinicRepository clinicRepository;
     private final ClinicSessionRepository clinicSessionRepository;
@@ -43,9 +48,16 @@ public class PublicClinicService {
     public PublicClinicResponse getClinic(String slug) {
         Clinic clinic = clinicRepository.findBySlug(slug)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
+        try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            return getClinic(clinic);
+        }
+    }
+
+    PublicClinicResponse getClinic(Clinic clinic) {
         Instant now = clock.instant();
         LocalDate today = now.atZone(CLINIC_TIME_ZONE).toLocalDate();
-        List<PublicSessionDto> sessions = clinicSessionRepository.findPublicSessions(clinic.getId(), today);
+        List<PublicSessionDto> sessions =
+                clinicSessionRepository.findPublicSessions(TenantContext.requireClinicId(), today);
 
         boolean planActive = clinic.getPlanExpiryDate() == null
                 || !clinic.getPlanExpiryDate().isBefore(today);
@@ -53,20 +65,18 @@ public class PublicClinicService {
                 && clinic.isBookingEnabled()
                 && planActive;
         boolean bookingAvailable = clinicAcceptsBookings && sessions.stream().anyMatch(session ->
-                ClinicBookingAvailability.statusAt(
-                        session.type(),
-                        today,
-                        session.bookingStatus(),
-                        session.morningBookingOverride(),
-                        now
-                ) == BookingStatus.OPEN
-                        && !now.isBefore(session.bookingOpensAt())
-                        && session.bookedCount() < session.maxAppointments());
-        Instant bookingOpensAt = bookingAvailable ? null : sessions.stream()
+                canOpen(session, today, now) && !now.isBefore(session.bookingOpensAt()));
+        Instant bookingOpensAt = !clinicAcceptsBookings || bookingAvailable ? null : sessions.stream()
+                .filter(session -> session.bookingOpensAt().isAfter(now))
+                .filter(session -> canOpen(session, today, session.bookingOpensAt()))
                 .map(PublicSessionDto::bookingOpensAt)
-                .filter(openAt -> openAt.isAfter(now))
                 .min(Instant::compareTo)
                 .orElse(null);
+        String message = bookingAvailable ? ""
+                : !clinicAcceptsBookings ? UNAVAILABLE_MESSAGE
+                : bookingOpensAt != null
+                ? "Bookings open at " + OPENING_TIME.format(bookingOpensAt.atZone(CLINIC_TIME_ZONE))
+                : CLOSED_MESSAGE;
 
         return new PublicClinicResponse(
                 clinic.getName(),
@@ -74,12 +84,24 @@ public class PublicClinicService {
                 clinic.getPhone(),
                 clinic.getAddress(),
                 bookingAvailable,
-                bookingAvailable ? "" : UNAVAILABLE_MESSAGE,
+                message,
                 bookingOpensAt,
                 List.of(
                         new ClinicShiftResponse(SessionType.MORNING, clinic.getMorningStart(), clinic.getMorningEnd()),
                         new ClinicShiftResponse(SessionType.EVENING, clinic.getEveningStart(), clinic.getEveningEnd())
                 )
         );
+    }
+
+    private boolean canOpen(PublicSessionDto session, LocalDate today, Instant time) {
+        BookingStatus status = ClinicBookingAvailability.statusAt(
+                session.type(),
+                today,
+                session.bookingStatus(),
+                session.morningBookingOverride(),
+                time
+        );
+        return (status == BookingStatus.OPEN || status == BookingStatus.SCHEDULED)
+                && session.bookedCount() < session.maxAppointments();
     }
 }

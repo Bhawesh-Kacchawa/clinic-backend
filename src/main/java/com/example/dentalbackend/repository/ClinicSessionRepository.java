@@ -18,6 +18,17 @@ public interface ClinicSessionRepository extends JpaRepository<ClinicSession, UU
 
     Optional<ClinicSession> findByClinic_IdAndDateAndType(UUID clinicId, LocalDate date, SessionType type);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select session from ClinicSession session
+            where session.clinic.id = :clinicId and session.date = :date and session.type = :type
+            """)
+    Optional<ClinicSession> findByClinic_IdAndDateAndTypeForUpdate(
+            @Param("clinicId") UUID clinicId,
+            @Param("date") LocalDate date,
+            @Param("type") SessionType type
+    );
+
     Optional<ClinicSession> findByIdAndClinic_Id(UUID id, UUID clinicId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -31,33 +42,8 @@ public interface ClinicSessionRepository extends JpaRepository<ClinicSession, UU
             @Param("clinicId") UUID clinicId
     );
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select session from ClinicSession session where session.id = :id")
-    Optional<ClinicSession> findByIdForUpdate(@Param("id") UUID id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select session from ClinicSession session
-            where session.id = :id
-              and session.clinic.slug = :clinicSlug
-            """)
-    Optional<ClinicSession> findByIdAndClinicSlugForUpdate(
-            @Param("id") UUID id,
-            @Param("clinicSlug") String clinicSlug
-    );
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select session from ClinicSession session
-            where session.clinic.slug = :clinicSlug
-              and session.date = :date
-              and session.type = :type
-            """)
-    Optional<ClinicSession> findByClinicSlugAndDateAndTypeForUpdate(
-            @Param("clinicSlug") String clinicSlug,
-            @Param("date") LocalDate date,
-            @Param("type") SessionType type
-    );
+    @Query("select session.clinic.id from ClinicSession session where session.id = :id")
+    Optional<UUID> findClinicIdBySessionId(@Param("id") UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

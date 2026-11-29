@@ -1,0 +1,487 @@
+package com.example.dentalbackend;
+
+import com.example.dentalbackend.entity.BookingStatus;
+import com.example.dentalbackend.entity.Booking;
+import com.example.dentalbackend.entity.BookingSource;
+import com.example.dentalbackend.entity.BookingState;
+import com.example.dentalbackend.entity.Clinic;
+import com.example.dentalbackend.entity.ClinicSession;
+import com.example.dentalbackend.entity.SessionType;
+import com.example.dentalbackend.entity.StaffRole;
+import com.example.dentalbackend.entity.StaffUser;
+import com.example.dentalbackend.dto.CreateAdminClinicRequest;
+import com.example.dentalbackend.repository.ClinicRepository;
+import com.example.dentalbackend.repository.BookingRepository;
+import com.example.dentalbackend.repository.ClinicSessionRepository;
+import com.example.dentalbackend.repository.StaffUserRepository;
+import com.example.dentalbackend.security.JwtService;
+import com.example.dentalbackend.security.TenantContext;
+import com.example.dentalbackend.service.PublicBookingRateLimiter;
+import com.example.dentalbackend.service.AdminClinicService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Base64;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+
+@EnabledIfEnvironmentVariable(named = "TENANT_TEST_DB_URL", matches = ".+")
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class TenantIsolationPostgresTest {
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> System.getenv("TENANT_TEST_DB_URL"));
+        registry.add("spring.datasource.username", () -> System.getenv("TENANT_TEST_DB_USER"));
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("app.jwt.secret", () -> Base64.getEncoder().encodeToString(
+                "test-secret-with-more-than-32-bytes-for-hmac".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Autowired private ClinicRepository clinics;
+    @Autowired private BookingRepository bookings;
+    @Autowired private StaffUserRepository staff;
+    @Autowired private ClinicSessionRepository sessions;
+    @Autowired private JwtService jwtService;
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactions;
+    @Autowired private PublicBookingRateLimiter rateLimiter;
+    @Autowired private AdminClinicService adminClinicService;
+    @Autowired private PasswordEncoder passwordEncoder;
+
+    private Clinic clinicA;
+    private Clinic clinicB;
+    private StaffUser doctorA;
+    private ClinicSession sessionB;
+    private String tokenA;
+    private String clientIp;
+
+    @BeforeEach
+    void setUp() {
+        clientIp = "2001:db8::" + UUID.randomUUID().toString().substring(0, 4)
+                + ":" + UUID.randomUUID().toString().substring(0, 4);
+        clinicA = saveClinic();
+        clinicB = saveClinic();
+        doctorA = saveDoctor(clinicA);
+        StaffUser doctorB = saveDoctor(clinicB);
+        sessionB = new ClinicSession();
+        sessionB.setClinic(clinicB);
+        sessionB.setDoctor(doctorB);
+        sessionB.setType(SessionType.EVENING);
+        sessionB.setDate(LocalDate.now(ZoneId.of("Asia/Kolkata")));
+        sessionB.setStartTime(LocalTime.of(17, 0));
+        sessionB.setEndTime(LocalTime.of(21, 0));
+        sessionB.setMaxAppointments(20);
+        sessionB.setAvgMinutes(15);
+        sessionB.setBookingOpensAt(Instant.now().minusSeconds(60));
+        sessionB.setBookingStatus(BookingStatus.OPEN);
+        sessionB = sessions.saveAndFlush(sessionB);
+        tokenA = jwtService.createToken(doctorA);
+    }
+
+    @Test
+    void foreignRecordsReturnNotFoundAndBodyCannotChangeTenant() throws Exception {
+        String bearer = "Bearer " + tokenA;
+        mvc.perform(get("/api/staff/sessions/{id}/queue", sessionB.getId()).header("Authorization", bearer))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/staff/sessions/{id}/status", sessionB.getId())
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"Close\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/public/clinics/{slug}/appointments", clinicA.getSlug())
+                        .with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":"%s","patientName":"Patient","phone":"5550000000"}
+                                """.formatted(sessionB.getId())))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/clinic/settings")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clinicId":"%s","morningStart":"09:00","morningEnd":"13:00",
+                                 "eveningStart":"17:00","eveningEnd":"21:00","maxPerShift":7,
+                                 "avgMinutesPerPatient":15,"bookingOpenTime":"00:00","bookingEnabled":true}
+                                """.formatted(clinicB.getId())))
+                .andExpect(status().isOk());
+        clinics.flush();
+        assertEquals(7, clinics.findById(clinicA.getId()).orElseThrow().getMaxPerShift());
+        assertEquals(20, clinics.findById(clinicB.getId()).orElseThrow().getMaxPerShift());
+    }
+
+    @Test
+    void tokenStopsWorkingAfterStaffIsDeactivatedOrMoved() throws Exception {
+        String bearer = "Bearer " + tokenA;
+        mvc.perform(get("/api/clinic/settings").header("Authorization", bearer))
+                .andExpect(status().isOk());
+        doctorA.setActive(false);
+        staff.saveAndFlush(doctorA);
+        mvc.perform(get("/api/clinic/settings").header("Authorization", bearer))
+                .andExpect(status().isUnauthorized());
+        doctorA.setActive(true);
+        doctorA.setClinic(clinicB);
+        staff.saveAndFlush(doctorA);
+        mvc.perform(get("/api/clinic/settings").header("Authorization", bearer))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void legacyPublicBookingUsesTheResolvedSessionClinicAndRestoresContext() throws Exception {
+        var result = mvc.perform(post("/api/public/bookings")
+                        .with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":"%s","patientName":"Patient","phone":"5550000000"}
+                                """.formatted(sessionB.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID bookingId = UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("bookingId").asText());
+        assertEquals(clinicB.getId(), bookings.findById(bookingId).orElseThrow().getClinic().getId());
+        mvc.perform(get("/api/public/bookings/{id}", bookingId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingId").value(bookingId.toString()));
+        assertThrows(IllegalStateException.class, TenantContext::requireClinicId);
+    }
+
+    @Test
+    void legacySessionTypeStillUsesDefaultClinic() throws Exception {
+        clinicB.setSlug("demo-dental");
+        clinics.saveAndFlush(clinicB);
+        mvc.perform(post("/api/public/bookings")
+                        .with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":"EVENING","patientName":"Patient","phone":"5550000000"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.session.sessionId").value(sessionB.getId().toString()));
+    }
+
+    @Test
+    void onlySuperAdminCanManageOtherClinics() throws Exception {
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Test admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("test");
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        admin = staff.saveAndFlush(admin);
+        mvc.perform(patch("/api/admin/clinics/{id}/status", clinicB.getId())
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SUSPENDED\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/clinics/{id}/status", clinicB.getId())
+                        .header("Authorization", "Bearer " + jwtService.createToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SUSPENDED\"}"))
+                .andExpect(status().isOk());
+        assertEquals("SUSPENDED", clinics.findById(clinicB.getId()).orElseThrow().getStatus());
+        assertThrows(IllegalStateException.class, TenantContext::requireClinicId);
+    }
+
+    @Test
+    void receptionistCanReadButNotUpdateSettings() throws Exception {
+        StaffUser receptionist = saveDoctor(clinicA);
+        receptionist.setRole(StaffRole.RECEPTIONIST);
+        staff.saveAndFlush(receptionist);
+        String bearer = "Bearer " + jwtService.createToken(receptionist);
+        mvc.perform(get("/api/clinic/settings").header("Authorization", bearer))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/clinic/settings").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"morningStart":"09:00","morningEnd":"13:00",
+                                 "eveningStart":"17:00","eveningEnd":"21:00","maxPerShift":7,
+                                 "avgMinutesPerPatient":15,"bookingOpenTime":"00:00","bookingEnabled":true}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unavailableProfileBlocksBothBookingRoutesIncludingFutureSessions() throws Exception {
+        sessionB.setBookingStatus(BookingStatus.PAUSED);
+        sessions.saveAndFlush(sessionB);
+        ClinicSession future = new ClinicSession();
+        future.setClinic(clinicB);
+        future.setDoctor(sessionB.getDoctor());
+        future.setType(SessionType.EVENING);
+        future.setDate(sessionB.getDate().plusDays(1));
+        future.setStartTime(sessionB.getStartTime());
+        future.setEndTime(sessionB.getEndTime());
+        future.setMaxAppointments(20);
+        future.setAvgMinutes(15);
+        future.setBookingOpensAt(Instant.now().minusSeconds(60));
+        future.setBookingStatus(BookingStatus.OPEN);
+        future = sessions.saveAndFlush(future);
+        var profile = mvc.perform(get("/api/public/clinics/{slug}", clinicB.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingAvailable").value(false))
+                .andReturn();
+        String message = objectMapper.readTree(profile.getResponse().getContentAsString()).get("message").asText();
+        String booking = """
+                {"sessionId":"%s","patientName":"Patient","phone":"5550000000"}
+                """.formatted(future.getId());
+        mvc.perform(post("/api/public/bookings").with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON).content(booking))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value(message));
+        mvc.perform(post("/api/public/clinics/{slug}/appointments", clinicB.getSlug()).with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON).content(booking))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value(message));
+    }
+
+    @Test
+    void publicProfileSerializesAvailabilityAndShiftTimes() throws Exception {
+        mvc.perform(get("/api/public/clinics/{slug}", clinicB.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(clinicB.getName()))
+                .andExpect(jsonPath("$.bookingAvailable").value(true))
+                .andExpect(jsonPath("$.message").value(""))
+                .andExpect(jsonPath("$.shifts[0].name").value("MORNING"))
+                .andExpect(jsonPath("$.shifts[0].start").value("09:00:00"))
+                .andExpect(jsonPath("$.shifts[0].end").value("13:00:00"))
+                .andExpect(jsonPath("$.shifts[1].name").value("EVENING"))
+                .andExpect(jsonPath("$.shifts[1].start").value("17:00:00"))
+                .andExpect(jsonPath("$.shifts[1].end").value("21:00:00"));
+    }
+
+    @Test
+    void rateLimitIsSharedAcrossRoutesAndIpsHaveIndependentRollingWindows() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            String path = i % 2 == 0 ? "/api/public/bookings" : "/api/public/clinics/any/appointments";
+            mvc.perform(post(path).with(fromIp(clientIp)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/public/bookings").with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+        mvc.perform(post("/api/public/bookings").with(fromIp("2001:db8::ffff"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+
+        TransactionTemplate independent = new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        independent.executeWithoutResult(status -> jdbc.update("""
+                UPDATE public_booking_rate_limit
+                SET request_times[1] = clock_timestamp() - INTERVAL '61 seconds'
+                WHERE client_ip = ?
+                """, clientIp));
+        mvc.perform(post("/api/public/clinics/any/appointments").with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/public/bookings").with(fromIp(clientIp))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void simultaneousRateLimitChecksAllowOnlyFive() throws Exception {
+        int count = 20;
+        var executor = Executors.newFixedThreadPool(count);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < count; i++) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    return rateLimiter.allow(clientIp);
+                }));
+            }
+            start.countDown();
+            int allowed = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get()) {
+                    allowed++;
+                }
+            }
+            assertEquals(5, allowed);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void adminCreatesClinicWithSettingsAndValidatesSlug() throws Exception {
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("test");
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        admin = staff.saveAndFlush(admin);
+        String bearer = "Bearer " + jwtService.createToken(admin);
+        String slug = "new-" + UUID.randomUUID();
+        String body = """
+                {"name":"New clinic","slug":"%s","plan":"MONTHLY",
+                 "doctorName":"New doctor","doctorEmail":"%s@example.test","tempPassword":"password"}
+                """.formatted(slug, UUID.randomUUID());
+        var created = mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.messagingEnabled").value(false))
+                .andExpect(jsonPath("$.appointmentsThisMonth").value(0))
+                .andReturn();
+        UUID clinicId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        Clinic clinic = clinics.findById(clinicId).orElseThrow();
+        assertEquals(LocalTime.of(9, 0), clinic.getMorningStart());
+        assertEquals(LocalTime.of(13, 0), clinic.getMorningEnd());
+        assertEquals(LocalTime.of(17, 0), clinic.getEveningStart());
+        assertEquals(LocalTime.of(21, 0), clinic.getEveningEnd());
+        assertEquals(20, clinic.getMaxPerShift());
+        assertEquals(15, clinic.getAvgMinutesPerPatient());
+        assertEquals(LocalTime.MIDNIGHT, clinic.getBookingOpenTime());
+        assertTrue(clinic.isBookingEnabled());
+        assertTrue(staff.findAll().stream().anyMatch(user -> clinicId.equals(
+                user.getClinic() == null ? null : user.getClinic().getId()) && user.getRole() == StaffRole.DOCTOR));
+        mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace(slug, "Invalid_slug")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/clinics").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].messagingEnabled").isBoolean())
+                .andExpect(jsonPath("$[0].appointmentsThisMonth").isNumber());
+    }
+
+    @Test
+    void clinicAndSettingsRollBackIfDoctorCreationFails() {
+        String slug = "rollback-" + UUID.randomUUID();
+        CreateAdminClinicRequest request = new CreateAdminClinicRequest(
+                "Clinic", slug, "MONTHLY", null, "x".repeat(151),
+                UUID.randomUUID() + "@example.test", "password");
+        TransactionTemplate independent = new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThrows(DataIntegrityViolationException.class,
+                () -> independent.executeWithoutResult(status -> adminClinicService.createClinic(request)));
+        assertTrue(clinics.findBySlug(slug).isEmpty());
+    }
+
+    @Test
+    void loginSerializesClinicAndSuperAdminFields() throws Exception {
+        doctorA.setPasswordHash(passwordEncoder.encode("password"));
+        staff.saveAndFlush(doctorA);
+        clinicA.setStatus("EXPIRED");
+        clinicA.setPlanExpiryDate(LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1));
+        clinics.saveAndFlush(clinicA);
+        var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"password"}
+                                """.formatted(doctorA.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("DOCTOR"))
+                .andExpect(jsonPath("$.clinicId").value(clinicA.getId().toString()))
+                .andExpect(jsonPath("$.clinicName").value(clinicA.getName()))
+                .andExpect(jsonPath("$.planExpired").value(true))
+                .andExpect(jsonPath("$.daysLeft").value(-1))
+                .andReturn();
+        var loginJson = objectMapper.readTree(login.getResponse().getContentAsString());
+        assertEquals(loginJson.get("token").asText(), loginJson.get("accessToken").asText());
+        assertEquals("Bearer", loginJson.get("tokenType").asText());
+        assertTrue(loginJson.get("expiresIn").isNumber());
+
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash(passwordEncoder.encode("password"));
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        staff.saveAndFlush(admin);
+        var superLogin = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"password"}
+                                """.formatted(admin.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("SUPER_ADMIN"))
+                .andReturn();
+        var json = objectMapper.readTree(superLogin.getResponse().getContentAsString());
+        for (String field : List.of("clinicId", "clinicName", "planExpired", "daysLeft")) {
+            assertTrue(json.has(field) && json.get(field).isNull(), field);
+        }
+    }
+
+    private RequestPostProcessor fromIp(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
+    }
+
+    @Test
+    void databaseRejectsSessionWithAnotherClinicsDoctor() {
+        sessionB.setDoctor(doctorA);
+        assertThrows(DataIntegrityViolationException.class, () -> sessions.saveAndFlush(sessionB));
+    }
+
+    @Test
+    void databaseRejectsBookingWithAnotherClinicsSession() {
+        Booking booking = new Booking();
+        booking.setClinic(clinicA);
+        booking.setSession(sessionB);
+        booking.setTokenNo(1);
+        booking.setQueueOrder(10);
+        booking.setPatientName("Patient");
+        booking.setPhone("5550000000");
+        booking.setStatus(BookingState.BOOKED);
+        booking.setSource(BookingSource.ONLINE);
+        assertThrows(DataIntegrityViolationException.class, () -> bookings.saveAndFlush(booking));
+    }
+
+    private Clinic saveClinic() {
+        Clinic clinic = new Clinic();
+        clinic.setName("Test clinic");
+        clinic.setSlug("test-" + UUID.randomUUID());
+        return clinics.saveAndFlush(clinic);
+    }
+
+    private StaffUser saveDoctor(Clinic clinic) {
+        StaffUser doctor = new StaffUser();
+        doctor.setClinic(clinic);
+        doctor.setFullName("Test doctor");
+        doctor.setEmail(UUID.randomUUID() + "@example.test");
+        doctor.setPasswordHash("test");
+        doctor.setRole(StaffRole.DOCTOR);
+        return staff.saveAndFlush(doctor);
+    }
+}

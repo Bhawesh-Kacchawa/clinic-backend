@@ -6,6 +6,7 @@ import com.example.dentalbackend.dto.StaffQueueBookingResponse;
 import com.example.dentalbackend.dto.UpdateClinicSessionStatusRequest;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.security.StaffPrincipal;
+import com.example.dentalbackend.security.TenantContext;
 import com.example.dentalbackend.service.StaffClinicSessionService;
 import com.example.dentalbackend.service.StaffQueueService;
 import jakarta.validation.Valid;
@@ -45,7 +46,7 @@ public class ClinicQueueController {
             @PathVariable SessionType type,
             @Valid @RequestBody UpdateClinicSessionStatusRequest request
     ) {
-        return clinicSessionService.updateStatusForToday(principal.clinicId(), slug, type, request.action());
+        return clinicSessionService.updateStatusForToday(TenantContext.requireClinicId(), slug, type, request.action());
     }
 
     @PostMapping("/call-next")
@@ -56,7 +57,7 @@ public class ClinicQueueController {
     ) {
         return staffQueueService.callNextForToday(
                 principal.staffId(),
-                principal.clinicId(),
+                TenantContext.requireClinicId(),
                 slug,
                 type
         );
@@ -70,11 +71,11 @@ public class ClinicQueueController {
     ) {
         LocalDate today = LocalDate.now(CLINIC_TIME_ZONE);
         UUID sessionId = staffQueueService.getSessionIdForClinicSlugDateAndType(
-                principal.clinicId(),
+                TenantContext.requireClinicId(),
                 slug,
                 today,
                 type
         );
-        return staffQueueService.undoLastSessionAction(principal.staffId(), principal.clinicId(), sessionId);
+        return staffQueueService.undoLastSessionAction(principal.staffId(), TenantContext.requireClinicId(), sessionId);
     }
 }

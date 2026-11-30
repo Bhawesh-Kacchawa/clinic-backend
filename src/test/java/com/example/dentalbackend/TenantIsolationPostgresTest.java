@@ -361,6 +361,8 @@ class TenantIsolationPostgresTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.messagingEnabled").value(false))
                 .andExpect(jsonPath("$.appointmentsThisMonth").value(0))
+                .andExpect(jsonPath("$.doctors[0].email").exists())
+                .andExpect(jsonPath("$.doctors[0].password").doesNotExist())
                 .andReturn();
         UUID clinicId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
         Clinic clinic = clinics.findById(clinicId).orElseThrow();
@@ -384,6 +386,90 @@ class TenantIsolationPostgresTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].messagingEnabled").isBoolean())
                 .andExpect(jsonPath("$[0].appointmentsThisMonth").isNumber());
+    }
+
+    @Test
+    void superAdminListsAndUpdatesSelectedDoctorCredentials() throws Exception {
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("test");
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        admin = staff.saveAndFlush(admin);
+        String bearer = "Bearer " + jwtService.createToken(admin);
+        StaffUser secondDoctor = saveDoctor(clinicA);
+        String oldEmail = doctorA.getEmail();
+        doctorA.setPasswordHash(passwordEncoder.encode("old-password"));
+        staff.saveAndFlush(doctorA);
+        String newEmail = UUID.randomUUID() + "@example.test";
+        String update = "{\"email\":\"" + newEmail + "\",\"password\":\"new-password\"}";
+
+        var listed = mvc.perform(get("/api/admin/clinics").header("Authorization", bearer))
+                .andExpect(status().isOk()).andReturn();
+        var clinicList = objectMapper.readTree(listed.getResponse().getContentAsString());
+        var matchingClinic = java.util.stream.StreamSupport.stream(clinicList.spliterator(), false)
+                .filter(node -> node.get("id").asText().equals(clinicA.getId().toString()))
+                .findFirst().orElseThrow();
+        var doctorIds = matchingClinic.get("doctors").findValuesAsText("id");
+        assertEquals(2, doctorIds.size());
+        assertTrue(doctorIds.contains(doctorA.getId().toString()));
+        assertTrue(doctorIds.contains(secondDoctor.getId().toString()));
+        var responseBody = listed.getResponse().getContentAsString();
+        assertTrue(responseBody.contains(oldEmail));
+        assertTrue(!responseBody.contains("password"));
+
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/clinics").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicB.getId(), doctorA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), admin.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + secondDoctor.getEmail() + "\"}"))
+                .andExpect(status().isBadRequest());
+        for (String invalid : List.of("{}", "{\"password\":\" \"}", "{\"email\":\"\"}",
+                "{\"password\":\"" + "é".repeat(37) + "\"}")) {
+            mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                            .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                    .andExpect(status().isBadRequest());
+        }
+
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(newEmail))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+        assertTrue(passwordEncoder.matches("new-password", staff.findById(doctorA.getId()).orElseThrow().getPasswordHash()));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + oldEmail + "\",\"password\":\"old-password\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + newEmail + "\",\"password\":\"new-password\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("DOCTOR"));
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"another-password\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(newEmail));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + newEmail + "\",\"password\":\"another-password\"}"))
+                .andExpect(status().isOk());
+        String finalEmail = UUID.randomUUID() + "@example.test";
+        mvc.perform(patch("/api/admin/clinics/{clinic}/doctors/{doctor}", clinicA.getId(), doctorA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + finalEmail + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(finalEmail));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + finalEmail + "\",\"password\":\"another-password\"}"))
+                .andExpect(status().isOk());
+        assertEquals(secondDoctor.getEmail(), staff.findById(secondDoctor.getId()).orElseThrow().getEmail());
     }
 
     @Test

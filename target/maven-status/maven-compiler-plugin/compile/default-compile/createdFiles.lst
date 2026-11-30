@@ -16,6 +16,7 @@ com/example/dentalbackend/exception/DuplicateClinicSessionException.class
 com/example/dentalbackend/dto/PublicBookingStatusResponse.class
 com/example/dentalbackend/entity/BookingSource.class
 com/example/dentalbackend/exception/package-info.class
+com/example/dentalbackend/dto/UpdateAdminDoctorRequest.class
 com/example/dentalbackend/exception/BookingRateLimitException.class
 com/example/dentalbackend/service/PublicClinicService.class
 com/example/dentalbackend/config/package-info.class
@@ -43,6 +44,7 @@ com/example/dentalbackend/controller/PublicBookingController.class
 com/example/dentalbackend/dto/UpdateClinicStatusRequest.class
 com/example/dentalbackend/service/AuthService.class
 com/example/dentalbackend/repository/StaffUserRepository.class
+com/example/dentalbackend/dto/AdminDoctorResponse.class
 com/example/dentalbackend/dto/UpdateClinicSessionRequest.class
 com/example/dentalbackend/dto/CreateWalkInBookingRequest.class
 com/example/dentalbackend/exception/SessionFullException.class

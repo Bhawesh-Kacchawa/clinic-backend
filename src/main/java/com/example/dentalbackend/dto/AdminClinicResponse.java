@@ -3,6 +3,7 @@ package com.example.dentalbackend.dto;
 import com.example.dentalbackend.entity.ClinicStatus;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record AdminClinicResponse(
@@ -13,6 +14,7 @@ public record AdminClinicResponse(
         String plan,
         LocalDate planExpiryDate,
         boolean messagingEnabled,
-        long appointmentsThisMonth
+        long appointmentsThisMonth,
+        List<AdminDoctorResponse> doctors
 ) {
 }

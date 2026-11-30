@@ -1,7 +1,9 @@
 package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.AdminClinicResponse;
+import com.example.dentalbackend.dto.AdminDoctorResponse;
 import com.example.dentalbackend.dto.CreateAdminClinicRequest;
+import com.example.dentalbackend.dto.UpdateAdminDoctorRequest;
 import com.example.dentalbackend.dto.UpdateClinicPlanRequest;
 import com.example.dentalbackend.dto.UpdateClinicStatusRequest;
 import com.example.dentalbackend.entity.Clinic;
@@ -19,6 +21,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -133,6 +136,42 @@ public class AdminClinicService {
         }
     }
 
+    @Transactional
+    public AdminDoctorResponse updateDoctor(UUID clinicId, UUID doctorId, UpdateAdminDoctorRequest request) {
+        if (request.email() == null && request.password() == null) {
+            throw new InvalidStaffRequestException("Provide an email or password to update.");
+        }
+        if (request.password() != null && request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new InvalidStaffRequestException("Password must not exceed 72 UTF-8 bytes.");
+        }
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            StaffUser doctor = staffUserRepository.findByIdAndClinic_IdAndRole(
+                            doctorId, TenantContext.requireClinicId(), StaffRole.DOCTOR)
+                    .orElseThrow(() -> new NotFoundException("Doctor not found."));
+            if (request.email() != null) {
+                String email = request.email().trim().toLowerCase(Locale.ROOT);
+                staffUserRepository.findByEmailIgnoreCase(email)
+                        .filter(existing -> !existing.getId().equals(doctorId))
+                        .ifPresent(existing -> {
+                            throw new InvalidStaffRequestException("A staff account with this email already exists.");
+                        });
+                doctor.setEmail(email);
+            }
+            if (request.password() != null) {
+                doctor.setPasswordHash(passwordEncoder.encode(request.password()));
+            }
+            try {
+                return toDoctorResponse(staffUserRepository.saveAndFlush(doctor));
+            } catch (DataIntegrityViolationException exception) {
+                if (exception.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
+                        && "uk_staff_user_email".equals(violation.getConstraintName())) {
+                    throw new InvalidStaffRequestException("A staff account with this email already exists.");
+                }
+                throw exception;
+            }
+        }
+    }
+
     private Clinic findClinic() {
         return clinicRepository.findById(TenantContext.requireClinicId())
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
@@ -156,7 +195,13 @@ public class AdminClinicService {
                 clinic.getPlan(),
                 clinic.getPlanExpiryDate(),
                 clinic.isMessagingEnabled(),
-                appointmentsThisMonth
+                appointmentsThisMonth,
+                staffUserRepository.findByClinic_IdAndRoleOrderByFullNameAscIdAsc(clinic.getId(), StaffRole.DOCTOR)
+                        .stream().map(this::toDoctorResponse).toList()
         );
+    }
+
+    private AdminDoctorResponse toDoctorResponse(StaffUser doctor) {
+        return new AdminDoctorResponse(doctor.getId(), doctor.getFullName(), doctor.getEmail(), doctor.isActive());
     }
 }

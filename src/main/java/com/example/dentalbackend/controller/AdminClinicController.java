@@ -1,7 +1,9 @@
 package com.example.dentalbackend.controller;
 
 import com.example.dentalbackend.dto.AdminClinicResponse;
+import com.example.dentalbackend.dto.AdminDoctorResponse;
 import com.example.dentalbackend.dto.CreateAdminClinicRequest;
+import com.example.dentalbackend.dto.UpdateAdminDoctorRequest;
 import com.example.dentalbackend.dto.UpdateClinicPlanRequest;
 import com.example.dentalbackend.dto.UpdateClinicStatusRequest;
 import com.example.dentalbackend.service.AdminClinicService;
@@ -54,5 +56,14 @@ public class AdminClinicController {
             @Valid @RequestBody UpdateClinicPlanRequest request
     ) {
         return adminClinicService.updatePlan(id, request);
+    }
+
+    @PatchMapping("/{id}/doctors/{doctorId}")
+    public AdminDoctorResponse updateDoctor(
+            @PathVariable UUID id,
+            @PathVariable UUID doctorId,
+            @Valid @RequestBody UpdateAdminDoctorRequest request
+    ) {
+        return adminClinicService.updateDoctor(id, doctorId, request);
     }
 }

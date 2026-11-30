@@ -10,6 +10,7 @@ public record LoginResponse(
         String role,
         UUID clinicId,
         String clinicName,
+        String clinicSlug,
         Boolean planExpired,
         Long daysLeft
 ) {

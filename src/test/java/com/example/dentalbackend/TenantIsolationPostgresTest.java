@@ -704,6 +704,7 @@ class TenantIsolationPostgresTest {
                 .andExpect(jsonPath("$.role").value("DOCTOR"))
                 .andExpect(jsonPath("$.clinicId").value(clinicA.getId().toString()))
                 .andExpect(jsonPath("$.clinicName").value(clinicA.getName()))
+                .andExpect(jsonPath("$.clinicSlug").value(clinicA.getSlug()))
                 .andExpect(jsonPath("$.planExpired").value(true))
                 .andExpect(jsonPath("$.daysLeft").value(-1))
                 .andReturn();
@@ -726,7 +727,7 @@ class TenantIsolationPostgresTest {
                 .andExpect(jsonPath("$.role").value("SUPER_ADMIN"))
                 .andReturn();
         var json = objectMapper.readTree(superLogin.getResponse().getContentAsString());
-        for (String field : List.of("clinicId", "clinicName", "planExpired", "daysLeft")) {
+        for (String field : List.of("clinicId", "clinicName", "clinicSlug", "planExpired", "daysLeft")) {
             assertTrue(json.has(field) && json.get(field).isNull(), field);
         }
     }

@@ -63,6 +63,7 @@ public class AuthService {
                 staffUser.getRole().name(),
                 clinic == null ? null : clinic.getId(),
                 clinic == null ? null : clinic.getName(),
+                clinic == null ? null : clinic.getSlug(),
                 planExpired,
                 daysLeft
         );

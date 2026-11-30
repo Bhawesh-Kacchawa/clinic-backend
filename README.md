@@ -13,7 +13,7 @@ Staff can sign in with `POST /api/auth/login` using an email address and passwor
 }
 ```
 
-The response contains the same Bearer JWT in both `accessToken` and `token` fields for dashboard compatibility. It also contains `role`, `clinicId`, `clinicName`, `planExpired`, and `daysLeft`. A suspended or expired clinic, or a plan expiry date before today in Asia/Kolkata, sets `planExpired` to true; `daysLeft` is signed and is null when no expiry date is set. The four clinic fields are null for a super-admin. Send the JWT as `Authorization: Bearer <token>` when calling `/api/staff/**`. Tokens include the staff ID, clinic ID, and role and expire after `JWT_EXPIRATION_SECONDS` (one hour by default). Staff booking and session queries use the clinic ID in the verified token.
+The response contains the same Bearer JWT in both `accessToken` and `token` fields for dashboard compatibility. It also contains `role`, `clinicId`, `clinicName`, `clinicSlug`, `planExpired`, and `daysLeft`. Use `clinicSlug` in the clinic-specific URLs below. A suspended or expired clinic, or a plan expiry date before today in Asia/Kolkata, sets `planExpired` to true; `daysLeft` is signed and is null when no expiry date is set. The clinic fields are null for a super-admin. Send the JWT as `Authorization: Bearer <token>` when calling `/api/staff/**`. Tokens include the staff ID, clinic ID, and role and expire after `JWT_EXPIRATION_SECONDS` (one hour by default). Staff booking and session queries use the clinic ID in the verified token.
 
 All staff passwords must be stored as BCrypt hashes. The development seed account is configured by `DEMO_DOCTOR_EMAIL` and `DEMO_DOCTOR_PASSWORD`.
 
@@ -44,6 +44,7 @@ Set `JWT_SECRET` to a private Base64-encoded key of at least 256 bits. Only the 
 The public clinic profile and booking endpoints do not require a login:
 
 - `GET /api/public/clinics/{slug}` returns clinic name/logo/contact details, today's `bookingAvailable`, a `message` explaining unavailability, the next eligible opening time today (or `null`), and the configured morning/evening shift times.
+- `GET /api/public/clinics/{slug}/sessions` returns today's sessions for that clinic.
 - `POST /api/public/clinics/{slug}/appointments` accepts the same JSON as `POST /api/public/bookings` (`sessionId`, `patientName`, `phone`, and optional `address`) and returns the same booking response. The slug is checked against the selected session's clinic. When today's profile says booking is unavailable, both POST routes return 403 with the same message, even for a future session.
 
 Both public booking POST routes share a rolling limit of five requests per minute per remote IP, including invalid or rejected requests. Further requests return 429. Limits are stored in PostgreSQL and shared across app instances; expired entries are periodically removed. The application uses the direct remote address and does not trust forwarded IP headers, so a reverse proxy must be configured to expose the actual client address through a trusted server configuration if per-client limiting is needed behind it.

@@ -18,6 +18,7 @@ import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
 import com.example.dentalbackend.security.StaffPrincipal;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,15 +62,16 @@ public class StaffClinicSessionService {
         }
         validateTimes(request.startTime(), request.endTime());
 
-        Clinic clinic = clinicRepository.findById(principal.clinicId())
+        UUID clinicId = TenantContext.requireClinicId();
+        Clinic clinic = clinicRepository.findById(clinicId)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
         StaffUser doctor = staffUserRepository
-                .findByIdAndClinic_IdAndActiveTrue(principal.staffId(), principal.clinicId())
+                .findByIdAndClinic_IdAndActiveTrue(principal.staffId(), clinicId)
                 .filter(user -> user.getRole() == StaffRole.DOCTOR)
                 .orElseThrow(() -> new NotFoundException("Active doctor not found in this clinic."));
 
         if (clinicSessionRepository.findByClinic_IdAndDateAndType(
-                principal.clinicId(),
+                clinicId,
                 request.date(),
                 request.type()
         ).isPresent()) {
@@ -99,6 +101,7 @@ public class StaffClinicSessionService {
             UUID clinicId,
             UpdateClinicSessionRequest request
     ) {
+        TenantContext.verifyClinicId(clinicId);
         if (request.startTime() == null
                 && request.endTime() == null
                 && request.maxAppointments() == null
@@ -144,6 +147,7 @@ public class StaffClinicSessionService {
             UUID sessionId,
             BookingAction action
     ) {
+        TenantContext.verifyClinicId(clinicId);
         ClinicSession session = clinicSessionRepository.findByIdAndClinic_IdForUpdate(sessionId, clinicId)
                 .orElseThrow(() -> new NotFoundException("Clinic session not found."));
         return updateStatus(session, action);
@@ -156,6 +160,7 @@ public class StaffClinicSessionService {
             SessionType type,
             BookingAction action
     ) {
+        TenantContext.verifyClinicId(clinicId);
         LocalDate today = clock.instant().atZone(ClinicBookingAvailability.CLINIC_TIME_ZONE).toLocalDate();
         ClinicSession session = clinicSessionRepository.findByClinicIdAndSlugAndDateAndTypeForUpdate(
                         clinicId, clinicSlug, today, type

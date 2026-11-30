@@ -1,7 +1,10 @@
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/PublicBookingIntegrationTest.java
-/home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/config/ProductionDataBootstrapConfigurationTest.java
+/home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/TenantIsolationPostgresTest.java
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/security/JwtServiceTest.java
+/home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/AdminClinicServiceTest.java
+/home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/AuthServiceTest.java
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/PublicBookingServiceTest.java
+/home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/PublicClinicServiceTest.java
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/PublicClinicSessionServiceTest.java
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/StaffClinicSessionServiceTest.java
 /home/bhawesh/Desktop/dental_backend/src/test/java/com/example/dentalbackend/service/StaffQueueServiceTest.java

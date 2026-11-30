@@ -25,6 +25,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -67,6 +68,8 @@ class PublicBookingIntegrationTest {
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
+        registry.add("app.jwt.secret", () -> java.util.Base64.getEncoder().encodeToString(
+                "test-secret-with-more-than-32-bytes-for-hmac".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
@@ -93,6 +96,9 @@ class PublicBookingIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @MockitoBean
     private Clock clock;
 
@@ -106,6 +112,7 @@ class PublicBookingIntegrationTest {
     @BeforeEach
     void createOpenSessionWithFiveSlots() {
         when(clock.instant()).thenAnswer(invocation -> Instant.now());
+        jdbc.update("DELETE FROM public_booking_rate_limit");
         bookingRepository.deleteAll();
         clinicSessionRepository.deleteAll();
         staffUserRepository.deleteAll();
@@ -158,7 +165,7 @@ class PublicBookingIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sessions[0].bookingStatus").value("CLOSED"));
         mockMvc.perform(post("/api/public/bookings").contentType(MediaType.APPLICATION_JSON).content(booking))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
         mockMvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON).content("{\"action\":\"Open\"}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(patch(path).header("Authorization", "Bearer " + staffToken)
@@ -172,7 +179,7 @@ class PublicBookingIntegrationTest {
         mockMvc.perform(post("/api/public/bookings").contentType(MediaType.APPLICATION_JSON).content(booking))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/public/bookings").contentType(MediaType.APPLICATION_JSON).content(booking))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -207,19 +214,19 @@ class PublicBookingIntegrationTest {
             start.countDown();
 
             List<PublicBookingResponse> successfulBookings = new ArrayList<>();
-            int conflictCount = 0;
+            int rateLimitedCount = 0;
             for (Future<ResponseEntity<PublicBookingResponse>> future : futures) {
                 ResponseEntity<PublicBookingResponse> response = future.get();
                 if (response.getStatusCode() == HttpStatus.CREATED) {
                     assertNotNull(response.getBody());
                     successfulBookings.add(response.getBody());
-                } else if (response.getStatusCode() == HttpStatus.CONFLICT) {
-                    conflictCount++;
+                } else if (response.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
+                    rateLimitedCount++;
                 }
             }
 
             assertEquals(5, successfulBookings.size());
-            assertEquals(15, conflictCount);
+            assertEquals(15, rateLimitedCount);
             assertEquals(
                     5,
                     successfulBookings.stream()

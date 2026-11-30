@@ -1,5 +1,6 @@
 package com.example.dentalbackend.security;
 
+import com.example.dentalbackend.repository.StaffUserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -19,9 +20,11 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final StaffUserRepository staffUserRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, StaffUserRepository staffUserRepository) {
         this.jwtService = jwtService;
+        this.staffUserRepository = staffUserRepository;
     }
 
     @Override
@@ -31,9 +34,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        StaffPrincipal principal = null;
         if (authorization != null && authorization.startsWith("Bearer ")) {
             try {
-                StaffPrincipal principal = jwtService.parseToken(authorization.substring(7));
+                principal = jwtService.parseToken(authorization.substring(7));
+                if (!staffUserRepository.findActivePrincipal(principal.staffId())
+                        .filter(principal::equals)
+                        .isPresent()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Account or token is no longer valid.");
+                    return;
+                }
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 principal,
@@ -47,6 +57,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
         }
-        filterChain.doFilter(request, response);
+        if (principal != null && principal.clinicId() != null) {
+            try (TenantContext.Scope ignored = TenantContext.use(principal.clinicId())) {
+                filterChain.doFilter(request, response);
+            }
+        } else {
+            filterChain.doFilter(request, response);
+        }
     }
 }

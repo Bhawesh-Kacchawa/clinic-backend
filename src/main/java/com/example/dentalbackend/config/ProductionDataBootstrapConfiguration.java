@@ -9,35 +9,29 @@ import com.example.dentalbackend.entity.StaffUser;
 import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Locale;
 
 @Configuration
-@ConditionalOnProperty(name = "app.bootstrap.enabled", havingValue = "true")
+@Profile("prod")
 public class ProductionDataBootstrapConfiguration {
 
     @Bean
-    CommandLineRunner bootstrapInitialClinic(
+    CommandLineRunner bootstrapProductionData(
             ClinicRepository clinicRepository,
             StaffUserRepository staffUserRepository,
             ClinicSessionRepository clinicSessionRepository,
             PasswordEncoder passwordEncoder,
-            Environment environment,
-            PlatformTransactionManager transactionManager
+            Environment environment
     ) {
         ProductionDataBootstrapper bootstrapper = new ProductionDataBootstrapper(
                 clinicRepository,
@@ -46,14 +40,12 @@ public class ProductionDataBootstrapConfiguration {
                 passwordEncoder,
                 environment
         );
-        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
-        return args -> transactionTemplate.executeWithoutResult(status -> bootstrapper.seed());
+        return args -> bootstrapper.seed();
     }
 
-    static class ProductionDataBootstrapper {
+    public static class ProductionDataBootstrapper {
 
-        private static final Logger log = LoggerFactory.getLogger(ProductionDataBootstrapper.class);
-        private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Kolkata");
+        private static final ZoneId CLINIC_TIME_ZONE = ZoneId.of("Asia/Kolkata");
 
         private final ClinicRepository clinicRepository;
         private final StaffUserRepository staffUserRepository;
@@ -61,7 +53,7 @@ public class ProductionDataBootstrapConfiguration {
         private final PasswordEncoder passwordEncoder;
         private final Environment environment;
 
-        ProductionDataBootstrapper(
+        public ProductionDataBootstrapper(
                 ClinicRepository clinicRepository,
                 StaffUserRepository staffUserRepository,
                 ClinicSessionRepository clinicSessionRepository,
@@ -75,78 +67,54 @@ public class ProductionDataBootstrapConfiguration {
             this.environment = environment;
         }
 
-        void seed() {
+        public void seed() {
+            seedSuperAdminIfConfigured();
             if (clinicRepository.count() > 0) {
-                log.info("Production bootstrap skipped because a clinic already exists.");
                 return;
             }
 
-            String clinicName = required("app.bootstrap.clinic-name");
-            String clinicSlug = required("app.bootstrap.clinic-slug");
-            String doctorName = required("app.bootstrap.doctor-name");
-            String doctorEmail = required("app.bootstrap.doctor-email").toLowerCase(Locale.ROOT);
-            String doctorPassword = required("app.bootstrap.doctor-password");
-            validateLengths(clinicName, clinicSlug, doctorName, doctorEmail, doctorPassword);
-
             Clinic clinic = new Clinic();
-            clinic.setName(clinicName);
-            clinic.setSlug(clinicSlug);
+            clinic.setName(requiredProperty("app.bootstrap.clinic-name"));
+            clinic.setSlug(requiredProperty("app.bootstrap.clinic-slug"));
             clinic = clinicRepository.save(clinic);
 
             StaffUser doctor = new StaffUser();
             doctor.setClinic(clinic);
-            doctor.setFullName(doctorName);
-            doctor.setEmail(doctorEmail);
-            doctor.setPasswordHash(passwordEncoder.encode(doctorPassword));
+            doctor.setFullName(requiredProperty("app.bootstrap.doctor-name"));
+            doctor.setEmail(requiredProperty("app.bootstrap.doctor-email").trim().toLowerCase(Locale.ROOT));
+            doctor.setPasswordHash(passwordEncoder.encode(requiredProperty("app.bootstrap.doctor-password")));
             doctor.setRole(StaffRole.DOCTOR);
             doctor = staffUserRepository.save(doctor);
 
-            LocalDate today = LocalDate.now(CLINIC_ZONE);
-            boolean afterNoon = !LocalTime.now(CLINIC_ZONE).isBefore(LocalTime.NOON);
+            LocalDate today = LocalDate.now(CLINIC_TIME_ZONE);
+            boolean afterNoon = !LocalTime.now(CLINIC_TIME_ZONE).isBefore(LocalTime.NOON);
             seedSession(clinic, doctor, today, SessionType.MORNING,
                     LocalTime.of(9, 0), LocalTime.of(13, 0),
                     afterNoon ? BookingStatus.CLOSED : BookingStatus.OPEN);
             seedSession(clinic, doctor, today, SessionType.EVENING,
                     LocalTime.of(17, 0), LocalTime.of(21, 0), BookingStatus.OPEN);
-
-            log.info("Production bootstrap created initial clinic and doctor data for clinic '{}'.", clinicSlug);
         }
 
-        private String required(String propertyName) {
-            String value = environment.getProperty(propertyName);
-            if (value == null || value.isBlank()) {
-                throw new IllegalStateException(
-                        "Production bootstrap is enabled, but required property '" + propertyName + "' is missing."
-                );
+        private void seedSuperAdminIfConfigured() {
+            String email = environment.getProperty("app.bootstrap.super-admin-email");
+            String password = environment.getProperty("app.bootstrap.super-admin-password");
+            if ((email == null || email.isBlank()) && (password == null || password.isBlank())) {
+                return;
             }
-            return value.trim();
-        }
-
-        private void validateLengths(
-                String clinicName,
-                String clinicSlug,
-                String doctorName,
-                String doctorEmail,
-                String doctorPassword
-        ) {
-            requireMaximumLength("clinic name", clinicName, 150);
-            requireMaximumLength("clinic slug", clinicSlug, 100);
-            requireMaximumLength("doctor name", doctorName, 150);
-            requireMaximumLength("doctor email", doctorEmail, 254);
-            int passwordBytes = doctorPassword.getBytes(StandardCharsets.UTF_8).length;
-            if (doctorPassword.length() < 12 || passwordBytes > 72) {
+            if (email == null || email.isBlank() || password == null || password.isBlank()) {
                 throw new IllegalStateException(
-                        "Bootstrap doctor password must be at least 12 characters and no more than 72 UTF-8 bytes."
-                );
+                        "Both super-admin bootstrap email and password must be configured together.");
             }
-        }
-
-        private void requireMaximumLength(String label, String value, int maximumLength) {
-            if (value.length() > maximumLength) {
-                throw new IllegalStateException(
-                        "Bootstrap " + label + " must be no more than " + maximumLength + " characters."
-                );
+            String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+            if (staffUserRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+                return;
             }
+            StaffUser superAdmin = new StaffUser();
+            superAdmin.setFullName(environment.getProperty("app.bootstrap.super-admin-name", "Super Admin"));
+            superAdmin.setEmail(normalizedEmail);
+            superAdmin.setPasswordHash(passwordEncoder.encode(password));
+            superAdmin.setRole(StaffRole.SUPER_ADMIN);
+            staffUserRepository.save(superAdmin);
         }
 
         private void seedSession(
@@ -156,7 +124,7 @@ public class ProductionDataBootstrapConfiguration {
                 SessionType type,
                 LocalTime startTime,
                 LocalTime endTime,
-                BookingStatus bookingStatus
+                BookingStatus status
         ) {
             ClinicSession session = new ClinicSession();
             session.setClinic(clinic);
@@ -166,10 +134,18 @@ public class ProductionDataBootstrapConfiguration {
             session.setStartTime(startTime);
             session.setEndTime(endTime);
             session.setMaxAppointments(20);
-            session.setBookingOpensAt(date.atStartOfDay(CLINIC_ZONE).toInstant());
-            session.setBookingStatus(bookingStatus);
             session.setAvgMinutes(15);
+            session.setBookingOpensAt(date.atStartOfDay(CLINIC_TIME_ZONE).toInstant());
+            session.setBookingStatus(status);
             clinicSessionRepository.save(session);
+        }
+
+        private String requiredProperty(String key) {
+            String value = environment.getProperty(key);
+            if (value == null || value.isBlank()) {
+                throw new IllegalStateException("Missing required bootstrap property: " + key);
+            }
+            return value;
         }
     }
 }

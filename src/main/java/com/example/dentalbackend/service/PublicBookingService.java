@@ -8,14 +8,18 @@ import com.example.dentalbackend.entity.Booking;
 import com.example.dentalbackend.entity.BookingSource;
 import com.example.dentalbackend.entity.BookingState;
 import com.example.dentalbackend.entity.BookingStatus;
+import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.ClinicSession;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.exception.BookingClosedException;
+import com.example.dentalbackend.exception.BookingUnavailableException;
 import com.example.dentalbackend.exception.DuplicateBookingException;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.exception.SessionFullException;
 import com.example.dentalbackend.repository.BookingRepository;
+import com.example.dentalbackend.repository.ClinicRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,24 +37,59 @@ public class PublicBookingService {
 
     private final ClinicSessionRepository clinicSessionRepository;
     private final BookingRepository bookingRepository;
+    private final ClinicRepository clinicRepository;
+    private final PublicClinicService publicClinicService;
     private final String defaultClinicSlug;
     private final Clock clock;
 
     public PublicBookingService(
             ClinicSessionRepository clinicSessionRepository,
             BookingRepository bookingRepository,
+            ClinicRepository clinicRepository,
+            PublicClinicService publicClinicService,
             @Value("${demo.clinic.slug:demo-dental}") String defaultClinicSlug,
             Clock clock
     ) {
         this.clinicSessionRepository = clinicSessionRepository;
         this.bookingRepository = bookingRepository;
+        this.clinicRepository = clinicRepository;
+        this.publicClinicService = publicClinicService;
         this.defaultClinicSlug = defaultClinicSlug;
         this.clock = clock;
     }
 
     @Transactional
     public PublicBookingResponse createBooking(CreatePublicBookingRequest request) {
-        ClinicSession session = findSessionForUpdate(request.sessionId());
+        UUID clinicId = resolveClinicId(request.sessionId());
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            ClinicSession session = findSessionForUpdate(request.sessionId());
+            ensureClinicAvailable(session.getClinic());
+            return createBooking(session, request);
+        }
+    }
+
+    @Transactional
+    public PublicBookingResponse createBookingForClinic(
+            String clinicSlug,
+            CreatePublicBookingRequest request
+    ) {
+        var clinic = clinicRepository.findBySlug(clinicSlug)
+                .orElseThrow(() -> new NotFoundException("Clinic not found."));
+        try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            ClinicSession session = findSessionForUpdate(request.sessionId());
+            ensureClinicAvailable(clinic);
+            return createBooking(session, request);
+        }
+    }
+
+    private void ensureClinicAvailable(Clinic clinic) {
+        var availability = publicClinicService.getClinic(clinic);
+        if (!availability.bookingAvailable()) {
+            throw new BookingUnavailableException(availability.message());
+        }
+    }
+
+    private PublicBookingResponse createBooking(ClinicSession session, CreatePublicBookingRequest request) {
         Instant now = clock.instant();
 
         if (session.getBookingStatus() == BookingStatus.SCHEDULED
@@ -68,21 +107,25 @@ public class PublicBookingService {
             throw new BookingClosedException("Booking is not open for this session.");
         }
 
-        if (bookingRepository.countActiveBySessionId(session.getId()) >= session.getMaxAppointments()) {
+        UUID clinicId = TenantContext.requireClinicId();
+        if (bookingRepository.countActiveBySessionIdAndClinicId(session.getId(), clinicId)
+                >= session.getMaxAppointments()) {
             throw new SessionFullException("This session is full.");
         }
 
-        if (bookingRepository.existsBySession_IdAndPhoneAndStatusNot(
+        if (bookingRepository.existsBySession_IdAndSession_Clinic_IdAndPhoneAndStatusNot(
                 session.getId(),
+                clinicId,
                 request.phone(),
                 BookingState.CANCELLED
         )) {
             throw new DuplicateBookingException("This phone number already has an active booking in this session.");
         }
 
-        int tokenNo = bookingRepository.findMaxTokenNoBySessionId(session.getId()) + 1;
+        int tokenNo = bookingRepository.findMaxTokenNoBySessionIdAndClinicId(session.getId(), clinicId) + 1;
         Booking booking = new Booking();
         booking.setSession(session);
+        booking.setClinic(session.getClinic());
         booking.setTokenNo(tokenNo);
         booking.setQueueOrder(tokenNo * 10);
         booking.setPatientName(request.patientName());
@@ -105,7 +148,18 @@ public class PublicBookingService {
         );
     }
 
+    private UUID resolveClinicId(String sessionId) {
+        try {
+            return clinicSessionRepository.findClinicIdBySessionId(UUID.fromString(sessionId))
+                    .orElseThrow(() -> new NotFoundException("Clinic session not found."));
+        } catch (IllegalArgumentException ignored) {
+            return clinicRepository.findBySlug(defaultClinicSlug)
+                    .orElseThrow(() -> new NotFoundException("Clinic not found.")).getId();
+        }
+    }
+
     private ClinicSession findSessionForUpdate(String sessionId) {
+        UUID clinicId = TenantContext.requireClinicId();
         UUID id;
         try {
             id = UUID.fromString(sessionId);
@@ -117,25 +171,31 @@ public class PublicBookingService {
                 throw new NotFoundException("Session must be a session UUID, MORNING, or EVENING.");
             }
             LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
-            return clinicSessionRepository.findByClinicSlugAndDateAndTypeForUpdate(
-                            defaultClinicSlug,
-                            today,
-                            type
-                    )
+            return clinicSessionRepository.findByClinic_IdAndDateAndTypeForUpdate(clinicId, today, type)
                     .orElseThrow(() -> new NotFoundException("Clinic session not found."));
         }
-        return clinicSessionRepository.findByIdForUpdate(id)
+        return clinicSessionRepository.findByIdAndClinic_IdForUpdate(id, clinicId)
                 .orElseThrow(() -> new NotFoundException("Clinic session not found."));
     }
 
     @Transactional(readOnly = true)
     public PublicBookingStatusResponse getBookingStatus(UUID bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
+        UUID clinicId = bookingRepository.findClinicIdByBookingId(bookingId)
+                .orElseThrow(() -> new NotFoundException("Booking not found."));
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            return getBookingStatusForClinic(bookingId);
+        }
+    }
+
+    private PublicBookingStatusResponse getBookingStatusForClinic(UUID bookingId) {
+        UUID clinicId = TenantContext.requireClinicId();
+        Booking booking = bookingRepository.findByIdAndSession_Clinic_Id(bookingId, clinicId)
                 .orElseThrow(() -> new NotFoundException("Booking not found."));
         ClinicSession session = booking.getSession();
-        long patientsAhead = bookingRepository.countPatientsAhead(session.getId(), booking.getQueueOrder());
+        long patientsAhead = bookingRepository.countPatientsAhead(session.getId(), clinicId, booking.getQueueOrder());
         Integer currentServingToken = bookingRepository
-                .findFirstBySession_IdAndStatusOrderByQueueOrderAsc(session.getId(), BookingState.SERVING)
+                .findFirstBySession_IdAndSession_Clinic_IdAndStatusOrderByQueueOrderAsc(
+                        session.getId(), clinicId, BookingState.SERVING)
                 .map(Booking::getTokenNo)
                 .orElse(null);
         LocalDateTime estimatedTime = LocalDateTime.of(session.getDate(), session.getStartTime())

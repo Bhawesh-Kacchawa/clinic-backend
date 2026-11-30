@@ -20,14 +20,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             select count(booking)
             from Booking booking
             where booking.session.id = :sessionId
-              and booking.status <> com.example.dentalbackend.entity.BookingState.CANCELLED
-            """)
-    long countActiveBySessionId(@Param("sessionId") UUID sessionId);
-
-    @Query("""
-            select count(booking)
-            from Booking booking
-            where booking.session.id = :sessionId
               and booking.session.clinic.id = :clinicId
               and booking.status <> com.example.dentalbackend.entity.BookingState.CANCELLED
             """)
@@ -36,14 +28,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("clinicId") UUID clinicId
     );
 
-    boolean existsBySession_IdAndPhoneAndStatusNot(
+    boolean existsBySession_IdAndSession_Clinic_IdAndPhoneAndStatusNot(
             UUID sessionId,
+            UUID clinicId,
             String phone,
             BookingState excludedStatus
     );
-
-    @Query("select coalesce(max(booking.tokenNo), 0) from Booking booking where booking.session.id = :sessionId")
-    int findMaxTokenNoBySessionId(@Param("sessionId") UUID sessionId);
 
     @Query("""
             select coalesce(max(booking.tokenNo), 0)
@@ -71,6 +61,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             select count(booking)
             from Booking booking
             where booking.session.id = :sessionId
+              and booking.session.clinic.id = :clinicId
               and booking.queueOrder < :queueOrder
               and booking.status in (
                   com.example.dentalbackend.entity.BookingState.BOOKED,
@@ -79,11 +70,13 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """)
     long countPatientsAhead(
             @Param("sessionId") UUID sessionId,
+            @Param("clinicId") UUID clinicId,
             @Param("queueOrder") int queueOrder
     );
 
-    Optional<Booking> findFirstBySession_IdAndStatusOrderByQueueOrderAsc(
+    Optional<Booking> findFirstBySession_IdAndSession_Clinic_IdAndStatusOrderByQueueOrderAsc(
             UUID sessionId,
+            UUID clinicId,
             BookingState status
     );
 
@@ -120,6 +113,9 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     Optional<Booking> findByIdAndSession_Clinic_Id(UUID id, UUID clinicId);
 
+    @Query("select booking.session.clinic.id from Booking booking where booking.id = :id")
+    Optional<UUID> findClinicIdByBookingId(@Param("id") UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select booking from Booking booking
@@ -153,5 +149,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<ClinicBookingDto> findClinicBookingsForDate(
             @Param("clinicId") UUID clinicId,
             @Param("date") LocalDate date
+    );
+
+    long countBySession_Clinic_IdAndSession_DateGreaterThanEqualAndSession_DateLessThan(
+            UUID clinicId,
+            LocalDate startDate,
+            LocalDate endDate
     );
 }

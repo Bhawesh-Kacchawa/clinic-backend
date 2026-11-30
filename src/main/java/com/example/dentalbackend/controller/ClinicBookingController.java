@@ -3,6 +3,7 @@ package com.example.dentalbackend.controller;
 import com.example.dentalbackend.dto.ClinicBookingDto;
 import com.example.dentalbackend.dto.StaffQueueBookingResponse;
 import com.example.dentalbackend.security.StaffPrincipal;
+import com.example.dentalbackend.security.TenantContext;
 import com.example.dentalbackend.service.ClinicBookingService;
 import com.example.dentalbackend.service.StaffQueueService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -39,7 +40,7 @@ public class ClinicBookingController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
-        return clinicBookingService.getBookings(staffPrincipal.clinicId(), date);
+        return clinicBookingService.getBookings(TenantContext.requireClinicId(), date);
     }
 
     @PatchMapping("/clinics/{slug}/bookings/{id}/status")
@@ -50,7 +51,7 @@ public class ClinicBookingController {
     ) {
         return staffQueueService.serveManually(
                 staffPrincipal.staffId(),
-                staffPrincipal.clinicId(),
+                TenantContext.requireClinicId(),
                 slug,
                 id
         );

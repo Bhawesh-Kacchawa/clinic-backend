@@ -33,15 +33,16 @@ public class JwtService {
 
     public String createToken(StaffUser staffUser) {
         Instant issuedAt = Instant.now();
-        return Jwts.builder()
+        var token = Jwts.builder()
                 .subject(staffUser.getEmail())
                 .claim("staffId", staffUser.getId().toString())
-                .claim("clinicId", staffUser.getClinic().getId().toString())
                 .claim("role", staffUser.getRole().name())
                 .issuedAt(Date.from(issuedAt))
-                .expiration(Date.from(issuedAt.plusSeconds(expirationSeconds)))
-                .signWith(signingKey)
-                .compact();
+                .expiration(Date.from(issuedAt.plusSeconds(expirationSeconds)));
+        if (staffUser.getClinic() != null) {
+            token.claim("clinicId", staffUser.getClinic().getId().toString());
+        }
+        return token.signWith(signingKey).compact();
     }
 
     public StaffPrincipal parseToken(String token) {
@@ -51,10 +52,15 @@ public class JwtService {
                 .parseSignedClaims(token)
                 .getPayload();
 
+        StaffRole role = StaffRole.valueOf(requiredStringClaim(claims, "role"));
+        String clinicId = claims.get("clinicId", String.class);
+        if (role != StaffRole.SUPER_ADMIN && (clinicId == null || clinicId.isBlank())) {
+            throw new IllegalArgumentException("JWT is missing required claim: clinicId");
+        }
         return new StaffPrincipal(
                 UUID.fromString(requiredStringClaim(claims, "staffId")),
-                UUID.fromString(requiredStringClaim(claims, "clinicId")),
-                StaffRole.valueOf(requiredStringClaim(claims, "role"))
+                clinicId == null ? null : UUID.fromString(clinicId),
+                role
         );
     }
 

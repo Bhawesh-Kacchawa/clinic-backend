@@ -36,6 +36,10 @@ public class Booking {
     @JoinColumn(name = "session_id", nullable = false)
     private ClinicSession session;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "clinic_id", nullable = false, updatable = false)
+    private Clinic clinic;
+
     @Column(name = "token_no", nullable = false)
     private int tokenNo;
 

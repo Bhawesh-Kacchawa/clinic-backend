@@ -20,6 +20,7 @@ import com.example.dentalbackend.repository.AuditLogRepository;
 import com.example.dentalbackend.repository.BookingRepository;
 import com.example.dentalbackend.repository.ClinicSessionRepository;
 import com.example.dentalbackend.repository.StaffUserRepository;
+import com.example.dentalbackend.security.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,7 @@ public class StaffQueueService {
 
     @Transactional(readOnly = true)
     public List<StaffQueueBookingResponse> getQueue(UUID clinicId, UUID sessionId) {
+        TenantContext.verifyClinicId(clinicId);
         clinicSessionRepository.findByIdAndClinic_Id(sessionId, clinicId)
                 .orElseThrow(() -> new NotFoundException("Clinic session not found."));
         return bookingRepository.findBySession_IdAndSession_Clinic_IdOrderByQueueOrderAsc(sessionId, clinicId)
@@ -67,6 +69,7 @@ public class StaffQueueService {
 
     @Transactional
     public CallNextResponse callNext(UUID staffId, UUID clinicId, UUID sessionId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         ClinicSession session = lockOwnedSession(sessionId, clinicId);
         return advanceQueue(session, actor, clinicId);
@@ -79,6 +82,7 @@ public class StaffQueueService {
             String clinicSlug,
             SessionType sessionType
     ) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         LocalDate today = LocalDate.now(CLINIC_TIME_ZONE);
         ClinicSession session = clinicSessionRepository.findByClinicIdAndSlugAndDateAndTypeForUpdate(
@@ -144,6 +148,7 @@ public class StaffQueueService {
 
     @Transactional
     public StaffQueueBookingResponse callManually(UUID staffId, UUID clinicId, UUID bookingId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         Booking booking = findLockedBooking(clinicId, bookingId);
         return moveToServing(actor, clinicId, booking);
@@ -156,6 +161,7 @@ public class StaffQueueService {
             String clinicSlug,
             UUID bookingId
     ) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         Booking booking = findLockedBooking(clinicId, bookingId);
         ClinicSession session = booking.getSession();
@@ -199,6 +205,7 @@ public class StaffQueueService {
 
     @Transactional
     public QueueSkipResponse skip(UUID staffId, UUID clinicId, UUID bookingId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         UUID operationId = UUID.randomUUID();
         Booking booking = findLockedBooking(clinicId, bookingId);
@@ -228,6 +235,7 @@ public class StaffQueueService {
 
     @Transactional
     public StaffQueueBookingResponse requeue(UUID staffId, UUID clinicId, UUID bookingId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         UUID operationId = UUID.randomUUID();
         Booking booking = findLockedBooking(clinicId, bookingId);
@@ -299,6 +307,7 @@ public class StaffQueueService {
 
     @Transactional
     public StaffQueueBookingResponse markNoShow(UUID staffId, UUID clinicId, UUID bookingId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         UUID operationId = UUID.randomUUID();
         Booking booking = findLockedBooking(clinicId, bookingId);
@@ -318,6 +327,7 @@ public class StaffQueueService {
             UUID clinicId,
             CreateWalkInBookingRequest request
     ) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         UUID operationId = UUID.randomUUID();
         ClinicSession session = clinicSessionRepository
@@ -330,6 +340,7 @@ public class StaffQueueService {
 
         Booking booking = new Booking();
         booking.setSession(session);
+        booking.setClinic(session.getClinic());
         int maxTokenNo = bookingRepository.findMaxTokenNoBySessionIdAndClinicId(session.getId(), clinicId);
         if (maxTokenNo == Integer.MAX_VALUE) {
             throw new QueueStateConflictException("No additional token numbers are available.");
@@ -350,6 +361,7 @@ public class StaffQueueService {
 
     @Transactional
     public StaffQueueBookingResponse undo(UUID staffId, UUID clinicId, UUID bookingId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         Booking booking = findLockedBooking(clinicId, bookingId);
         List<AuditLog> bookingLogs = auditLogRepository.findBookingAuditLogForUpdate(clinicId, bookingId);
@@ -406,11 +418,13 @@ public class StaffQueueService {
 
     @Transactional(readOnly = true)
     public List<StaffAuditLogResponse> getAuditLog(UUID clinicId) {
+        TenantContext.verifyClinicId(clinicId);
         return auditLogRepository.findStaffQueueAuditLog(clinicId);
     }
 
     @Transactional
     public StaffQueueBookingResponse undoLastSessionAction(UUID staffId, UUID clinicId, UUID sessionId) {
+        TenantContext.verifyClinicId(clinicId);
         var actor = requireActor(staffId, clinicId);
         ClinicSession session = lockOwnedSession(sessionId, clinicId);
         
@@ -426,6 +440,7 @@ public class StaffQueueService {
 
     @Transactional(readOnly = true)
     public UUID getSessionIdForClinicSlugDateAndType(UUID clinicId, String clinicSlug, LocalDate date, SessionType type) {
+        TenantContext.verifyClinicId(clinicId);
         return clinicSessionRepository.findByClinicIdAndSlugAndDateAndType(clinicId, clinicSlug, date, type)
                 .map(ClinicSession::getId)
                 .orElseThrow(() -> new NotFoundException("Clinic session not found."));

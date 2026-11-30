@@ -14,6 +14,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
@@ -40,6 +42,45 @@ public class Clinic {
 
     @Column(length = 30)
     private String phone;
+
+    @Column(name = "logo_url", length = 1000)
+    private String logoUrl;
+
+    @Column(nullable = false, length = 20)
+    private String status = "ACTIVE";
+
+    @Column(nullable = false, length = 50)
+    private String plan = "FREE";
+
+    @Column(name = "plan_expiry_date")
+    private LocalDate planExpiryDate;
+
+    @Column(name = "messaging_enabled", nullable = false)
+    private boolean messagingEnabled;
+
+    @Column(name = "morning_start", nullable = false)
+    private LocalTime morningStart = LocalTime.of(9, 0);
+
+    @Column(name = "morning_end", nullable = false)
+    private LocalTime morningEnd = LocalTime.of(13, 0);
+
+    @Column(name = "evening_start", nullable = false)
+    private LocalTime eveningStart = LocalTime.of(17, 0);
+
+    @Column(name = "evening_end", nullable = false)
+    private LocalTime eveningEnd = LocalTime.of(21, 0);
+
+    @Column(name = "max_per_shift", nullable = false)
+    private int maxPerShift = 20;
+
+    @Column(name = "avg_minutes_per_patient", nullable = false)
+    private int avgMinutesPerPatient = 15;
+
+    @Column(name = "booking_open_time", nullable = false)
+    private LocalTime bookingOpenTime = LocalTime.MIDNIGHT;
+
+    @Column(name = "booking_enabled", nullable = false)
+    private boolean bookingEnabled = true;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -5,6 +5,7 @@ import com.example.dentalbackend.dto.StaffClinicSessionResponse;
 import com.example.dentalbackend.dto.UpdateClinicSessionRequest;
 import com.example.dentalbackend.dto.UpdateClinicSessionStatusRequest;
 import com.example.dentalbackend.security.StaffPrincipal;
+import com.example.dentalbackend.security.TenantContext;
 import com.example.dentalbackend.service.StaffClinicSessionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -43,7 +44,7 @@ public class StaffClinicSessionController {
             @AuthenticationPrincipal StaffPrincipal principal,
             @Valid @RequestBody UpdateClinicSessionRequest request
     ) {
-        return clinicSessionService.update(principal.clinicId(), request);
+        return clinicSessionService.update(TenantContext.requireClinicId(), request);
     }
 
     @PatchMapping("/{id}/status")
@@ -52,6 +53,6 @@ public class StaffClinicSessionController {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateClinicSessionStatusRequest request
     ) {
-        return clinicSessionService.updateStatus(principal.clinicId(), id, request.action());
+        return clinicSessionService.updateStatus(TenantContext.requireClinicId(), id, request.action());
     }
 }

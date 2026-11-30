@@ -1,0 +1,36 @@
+-------------------------------------------------------------------------------
+Test set: com.example.dentalbackend.service.PublicBookingServiceTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 1, Errors: 1, Skipped: 0, Time elapsed: 0.319 s <<< FAILURE! -- in com.example.dentalbackend.service.PublicBookingServiceTest
+com.example.dentalbackend.service.PublicBookingServiceTest.rejectsMorningBookingsAtNoonEvenWhenSessionStatusIsOpen -- Time elapsed: 0.293 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: Unexpected exception type thrown, expected: <com.example.dentalbackend.exception.BookingClosedException> but was: <com.example.dentalbackend.exception.NotFoundException>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:67)
+	at org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:35)
+	at org.junit.jupiter.api.Assertions.assertThrows(Assertions.java:3128)
+	at com.example.dentalbackend.service.PublicBookingServiceTest.rejectsMorningBookingsAtNoonEvenWhenSessionStatusIsOpen(PublicBookingServiceTest.java:52)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+Caused by: com.example.dentalbackend.exception.NotFoundException: Clinic session not found.
+	at com.example.dentalbackend.service.PublicBookingService.lambda$findSessionForUpdate$2(PublicBookingService.java:160)
+	at java.base/java.util.Optional.orElseThrow(Optional.java:403)
+	at com.example.dentalbackend.service.PublicBookingService.findSessionForUpdate(PublicBookingService.java:160)
+	at com.example.dentalbackend.service.PublicBookingService.findSessionForUpdate(PublicBookingService.java:137)
+	at com.example.dentalbackend.service.PublicBookingService.createBooking(PublicBookingService.java:58)
+	at com.example.dentalbackend.service.PublicBookingServiceTest.lambda$rejectsMorningBookingsAtNoonEvenWhenSessionStatusIsOpen$0(PublicBookingServiceTest.java:54)
+	at org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:53)
+	... 6 more
+
+com.example.dentalbackend.service.PublicBookingServiceTest.reopenedMorningAcceptsBookingsUntilFullAndExpiresNextDay -- Time elapsed: 0.015 s <<< ERROR!
+com.example.dentalbackend.exception.NotFoundException: Clinic session not found.
+	at com.example.dentalbackend.service.PublicBookingService.lambda$findSessionForUpdate$2(PublicBookingService.java:160)
+	at java.base/java.util.Optional.orElseThrow(Optional.java:403)
+	at com.example.dentalbackend.service.PublicBookingService.findSessionForUpdate(PublicBookingService.java:160)
+	at com.example.dentalbackend.service.PublicBookingService.findSessionForUpdate(PublicBookingService.java:137)
+	at com.example.dentalbackend.service.PublicBookingService.createBooking(PublicBookingService.java:58)
+	at com.example.dentalbackend.service.PublicBookingServiceTest.reopenedMorningAcceptsBookingsUntilFullAndExpiresNextDay(PublicBookingServiceTest.java:88)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+

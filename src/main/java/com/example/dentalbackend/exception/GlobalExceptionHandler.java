@@ -56,6 +56,16 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "BOOKING_CLOSED", exception.getMessage());
     }
 
+    @ExceptionHandler(BookingUnavailableException.class)
+    public ResponseEntity<ApiError> handleBookingUnavailable(BookingUnavailableException exception) {
+        return error(HttpStatus.FORBIDDEN, "BOOKING_UNAVAILABLE", exception.getMessage());
+    }
+
+    @ExceptionHandler(BookingRateLimitException.class)
+    public ResponseEntity<ApiError> handleBookingRateLimit(BookingRateLimitException exception) {
+        return error(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", exception.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleInvalidArguments(MethodArgumentNotValidException exception) {
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Request validation failed.");

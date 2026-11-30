@@ -87,6 +87,8 @@ public class AdminClinicService {
         }
         Clinic clinic = new Clinic();
         clinic.setName(request.name().trim());
+        clinic.setAddress(request.address() == null || request.address().isBlank() ? null : request.address().trim());
+        clinic.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
         clinic.setSlug(slug);
         clinic.setPlan(request.plan().trim());
         clinic.setPlanExpiryDate(request.planExpiryDate());
@@ -197,7 +199,9 @@ public class AdminClinicService {
                 clinic.isMessagingEnabled(),
                 appointmentsThisMonth,
                 staffUserRepository.findByClinic_IdAndRoleOrderByFullNameAscIdAsc(clinic.getId(), StaffRole.DOCTOR)
-                        .stream().map(this::toDoctorResponse).toList()
+                        .stream().map(this::toDoctorResponse).toList(),
+                clinic.getAddress(),
+                clinic.getPhone()
         );
     }
 

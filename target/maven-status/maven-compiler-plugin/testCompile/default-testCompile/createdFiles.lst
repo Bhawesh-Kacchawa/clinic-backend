@@ -4,6 +4,7 @@ com/example/dentalbackend/service/StaffQueueServiceTest.class
 com/example/dentalbackend/service/StaffClinicSessionServiceTest.class
 com/example/dentalbackend/PublicBookingIntegrationTest.class
 com/example/dentalbackend/service/PublicClinicSessionServiceTest.class
+com/example/dentalbackend/service/AdminClinicServiceTest.class
 com/example/dentalbackend/service/AuthServiceTest.class
 com/example/dentalbackend/service/PublicClinicServiceTest.class
 com/example/dentalbackend/TenantIsolationPostgresTest.class

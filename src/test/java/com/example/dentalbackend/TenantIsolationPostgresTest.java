@@ -364,6 +364,9 @@ class TenantIsolationPostgresTest {
                 .andExpect(jsonPath("$.doctors[0].email").exists())
                 .andExpect(jsonPath("$.doctors[0].password").doesNotExist())
                 .andReturn();
+        var createdJson = objectMapper.readTree(created.getResponse().getContentAsString());
+        assertTrue(createdJson.has("address") && createdJson.get("address").isNull());
+        assertTrue(createdJson.has("phone") && createdJson.get("phone").isNull());
         UUID clinicId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
         Clinic clinic = clinics.findById(clinicId).orElseThrow();
         assertEquals(LocalTime.of(9, 0), clinic.getMorningStart());
@@ -386,6 +389,77 @@ class TenantIsolationPostgresTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].messagingEnabled").isBoolean())
                 .andExpect(jsonPath("$[0].appointmentsThisMonth").isNumber());
+    }
+
+    @Test
+    void adminCreatesClinicWithContactDetails() throws Exception {
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("test");
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        admin = staff.saveAndFlush(admin);
+        String bearer = "Bearer " + jwtService.createToken(admin);
+        String slug = "contact-" + UUID.randomUUID();
+        String body = """
+                {"name":"New clinic","slug":"%s","plan":"MONTHLY",
+                 "doctorName":"New doctor","doctorEmail":"%s@example.test","tempPassword":"password",
+                 "address":"  123 Main Street  ","phone":"  +91 9876543210  "}
+                """.formatted(slug, UUID.randomUUID());
+        var created = mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.address").value("123 Main Street"))
+                .andExpect(jsonPath("$.phone").value("+91 9876543210"))
+                .andReturn();
+        String id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        var listed = mvc.perform(get("/api/admin/clinics").header("Authorization", bearer))
+                .andExpect(status().isOk()).andReturn();
+        var clinicList = objectMapper.readTree(listed.getResponse().getContentAsString());
+        var matchingClinic = java.util.stream.StreamSupport.stream(clinicList.spliterator(), false)
+                .filter(node -> node.get("id").asText().equals(id))
+                .findFirst().orElseThrow();
+        assertEquals("123 Main Street", matchingClinic.get("address").asText());
+        assertEquals("+91 9876543210", matchingClinic.get("phone").asText());
+
+        mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("  123 Main Street  ", "x".repeat(501))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/clinics").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("  +91 9876543210  ", "1".repeat(31))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminClinicResponsesIncludeExistingContactDetails() throws Exception {
+        clinicA.setAddress("123 Main Street");
+        clinicA.setPhone("+91 9876543210");
+        clinics.saveAndFlush(clinicA);
+        StaffUser admin = new StaffUser();
+        admin.setFullName("Admin");
+        admin.setEmail(UUID.randomUUID() + "@example.test");
+        admin.setPasswordHash("test");
+        admin.setRole(StaffRole.SUPER_ADMIN);
+        admin = staff.saveAndFlush(admin);
+        String bearer = "Bearer " + jwtService.createToken(admin);
+
+        var listed = mvc.perform(get("/api/admin/clinics").header("Authorization", bearer))
+                .andExpect(status().isOk()).andReturn();
+        var clinicList = objectMapper.readTree(listed.getResponse().getContentAsString());
+        var matchingClinic = java.util.stream.StreamSupport.stream(clinicList.spliterator(), false)
+                .filter(node -> node.get("id").asText().equals(clinicA.getId().toString()))
+                .findFirst().orElseThrow();
+        assertEquals("123 Main Street", matchingClinic.get("address").asText());
+        assertEquals("+91 9876543210", matchingClinic.get("phone").asText());
+
+        mvc.perform(patch("/api/admin/clinics/{id}/status", clinicA.getId())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"SUSPENDED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.address").value("123 Main Street"))
+                .andExpect(jsonPath("$.phone").value("+91 9876543210"));
     }
 
     @Test
@@ -477,7 +551,7 @@ class TenantIsolationPostgresTest {
         String slug = "rollback-" + UUID.randomUUID();
         CreateAdminClinicRequest request = new CreateAdminClinicRequest(
                 "Clinic", slug, "MONTHLY", null, "x".repeat(151),
-                UUID.randomUUID() + "@example.test", "password");
+                UUID.randomUUID() + "@example.test", "password", null, null);
         TransactionTemplate independent = new TransactionTemplate(transactions);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         assertThrows(DataIntegrityViolationException.class,

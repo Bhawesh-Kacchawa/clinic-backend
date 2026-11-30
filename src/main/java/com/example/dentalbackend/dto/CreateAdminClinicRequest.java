@@ -14,6 +14,8 @@ public record CreateAdminClinicRequest(
         LocalDate planExpiryDate,
         @NotBlank @Size(max = 150) String doctorName,
         @NotBlank @Email @Size(max = 254) String doctorEmail,
-        @NotBlank @Size(max = 72) String tempPassword
+        @NotBlank @Size(max = 72) String tempPassword,
+        @Size(max = 500) String address,
+        @Size(max = 30) String phone
 ) {
 }

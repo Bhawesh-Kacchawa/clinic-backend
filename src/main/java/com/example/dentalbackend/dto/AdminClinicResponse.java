@@ -15,6 +15,8 @@ public record AdminClinicResponse(
         LocalDate planExpiryDate,
         boolean messagingEnabled,
         long appointmentsThisMonth,
-        List<AdminDoctorResponse> doctors
+        List<AdminDoctorResponse> doctors,
+        String address,
+        String phone
 ) {
 }

@@ -41,6 +41,7 @@ public class PublicBookingService {
     private final PublicClinicService publicClinicService;
     private final String defaultClinicSlug;
     private final Clock clock;
+    private final DailyClinicSessionService dailySessions;
 
     public PublicBookingService(
             ClinicSessionRepository clinicSessionRepository,
@@ -48,7 +49,8 @@ public class PublicBookingService {
             ClinicRepository clinicRepository,
             PublicClinicService publicClinicService,
             @Value("${demo.clinic.slug:demo-dental}") String defaultClinicSlug,
-            Clock clock
+            Clock clock,
+            DailyClinicSessionService dailySessions
     ) {
         this.clinicSessionRepository = clinicSessionRepository;
         this.bookingRepository = bookingRepository;
@@ -56,12 +58,14 @@ public class PublicBookingService {
         this.publicClinicService = publicClinicService;
         this.defaultClinicSlug = defaultClinicSlug;
         this.clock = clock;
+        this.dailySessions = dailySessions;
     }
 
     @Transactional
     public PublicBookingResponse createBooking(CreatePublicBookingRequest request) {
         UUID clinicId = resolveClinicId(request.sessionId());
         try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            dailySessions.ensureToday(clinicId);
             ClinicSession session = findSessionForUpdate(request.sessionId());
             ensureClinicAvailable(session.getClinic());
             return createBooking(session, request);
@@ -76,6 +80,7 @@ public class PublicBookingService {
         var clinic = clinicRepository.findBySlug(clinicSlug)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
         try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            dailySessions.ensureToday(clinic.getId());
             ClinicSession session = findSessionForUpdate(request.sessionId());
             ensureClinicAvailable(clinic);
             return createBooking(session, request);

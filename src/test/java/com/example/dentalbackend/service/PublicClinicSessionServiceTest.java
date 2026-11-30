@@ -43,7 +43,8 @@ class PublicClinicSessionServiceTest {
         PublicClinicSessionService beforeNoon = new PublicClinicSessionService(
                 clinicRepository,
                 sessionRepository,
-                Clock.fixed(TODAY.atTime(11, 59).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC"))
+                Clock.fixed(TODAY.atTime(11, 59).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class)
         );
         PublicSessionsResponse beforeNoonResponse = beforeNoon.getTodaysSessions("clinic");
         assertEquals(
@@ -54,7 +55,8 @@ class PublicClinicSessionServiceTest {
         PublicClinicSessionService atNoon = new PublicClinicSessionService(
                 clinicRepository,
                 sessionRepository,
-                Clock.fixed(TODAY.atTime(12, 0).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC"))
+                Clock.fixed(TODAY.atTime(12, 0).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class)
         );
         PublicSessionsResponse atNoonResponse = atNoon.getTodaysSessions("clinic");
         assertEquals(
@@ -79,10 +81,32 @@ class PublicClinicSessionServiceTest {
         ));
         PublicClinicSessionService service = new PublicClinicSessionService(
                 clinicRepository, sessionRepository,
-                Clock.fixed(TODAY.atTime(15, 0).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC"))
+                Clock.fixed(TODAY.atTime(15, 0).atZone(CLINIC_TIME_ZONE).toInstant(), ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class)
         );
 
         assertEquals(BookingStatus.OPEN, service.getTodaysSessions("clinic").sessions().getFirst().bookingStatus());
+    }
+
+    @Test
+    void showsScheduledSessionAsOpenOnceItsBookingTimeArrives() {
+        UUID clinicId = UUID.randomUUID();
+        Clinic clinic = new Clinic();
+        clinic.setId(clinicId);
+        ClinicRepository clinics = mock(ClinicRepository.class);
+        ClinicSessionRepository sessions = mock(ClinicSessionRepository.class);
+        when(clinics.findBySlug("clinic")).thenReturn(Optional.of(clinic));
+        Instant opening = TODAY.atTime(10, 0).atZone(CLINIC_TIME_ZONE).toInstant();
+        when(sessions.findPublicSessions(clinicId, TODAY)).thenReturn(List.of(
+                new PublicSessionDto(UUID.randomUUID(), SessionType.EVENING, LocalTime.of(17, 0),
+                        LocalTime.of(21, 0), 20, 0, BookingStatus.SCHEDULED, opening, false)));
+
+        var before = new PublicClinicSessionService(clinics, sessions,
+                Clock.fixed(opening.minusSeconds(1), ZoneId.of("UTC")), mock(DailyClinicSessionService.class));
+        var atOpening = new PublicClinicSessionService(clinics, sessions,
+                Clock.fixed(opening, ZoneId.of("UTC")), mock(DailyClinicSessionService.class));
+        assertEquals(BookingStatus.SCHEDULED, before.getTodaysSessions("clinic").sessions().getFirst().bookingStatus());
+        assertEquals(BookingStatus.OPEN, atOpening.getTodaysSessions("clinic").sessions().getFirst().bookingStatus());
     }
 
     private PublicSessionDto session(SessionType type) {

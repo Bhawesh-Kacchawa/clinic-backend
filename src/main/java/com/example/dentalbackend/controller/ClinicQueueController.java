@@ -3,6 +3,7 @@ package com.example.dentalbackend.controller;
 import com.example.dentalbackend.dto.ClinicCallNextResponse;
 import com.example.dentalbackend.dto.StaffClinicSessionResponse;
 import com.example.dentalbackend.dto.StaffQueueBookingResponse;
+import com.example.dentalbackend.dto.UpdateClinicSessionByTypeRequest;
 import com.example.dentalbackend.dto.UpdateClinicSessionStatusRequest;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.security.StaffPrincipal;
@@ -14,8 +15,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
@@ -37,6 +40,15 @@ public class ClinicQueueController {
     ) {
         this.staffQueueService = staffQueueService;
         this.clinicSessionService = clinicSessionService;
+    }
+
+    @PutMapping
+    public StaffClinicSessionResponse updateSession(
+            @PathVariable String slug,
+            @PathVariable SessionType type,
+            @Valid @RequestBody UpdateClinicSessionByTypeRequest request
+    ) {
+        return clinicSessionService.updateForClinic(TenantContext.requireClinicId(), slug, type, request);
     }
 
     @PatchMapping("/status")

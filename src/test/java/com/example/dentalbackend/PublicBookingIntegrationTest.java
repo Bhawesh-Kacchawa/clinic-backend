@@ -156,6 +156,18 @@ class PublicBookingIntegrationTest {
         session.setMaxAppointments(1);
         session.setBookingOpensAt(noon.minusSeconds(60));
         clinicSessionRepository.saveAndFlush(session);
+        ClinicSession evening = new ClinicSession();
+        evening.setClinic(session.getClinic());
+        evening.setDoctor(session.getDoctor());
+        evening.setType(SessionType.EVENING);
+        evening.setDate(sessionDate);
+        evening.setStartTime(LocalTime.of(17, 0));
+        evening.setEndTime(LocalTime.of(21, 0));
+        evening.setMaxAppointments(20);
+        evening.setAvgMinutes(15);
+        evening.setBookingOpensAt(noon.minusSeconds(60));
+        evening.setBookingStatus(BookingStatus.PAUSED);
+        clinicSessionRepository.saveAndFlush(evening);
 
         String path = "/api/clinics/demo-dental/sessions/MORNING/status";
         String booking = """
@@ -180,6 +192,37 @@ class PublicBookingIntegrationTest {
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/public/bookings").contentType(MediaType.APPLICATION_JSON).content(booking))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void newlyCreatedClinicGetsItsOwnDailySessions() throws Exception {
+        Instant morning = sessionDate.atTime(10, 0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
+        when(clock.instant()).thenReturn(morning);
+        Clinic clinic = new Clinic();
+        clinic.setName("New Clinic");
+        clinic.setSlug("new-clinic");
+        clinic.setMaxPerShift(8);
+        clinic = clinicRepository.saveAndFlush(clinic);
+        StaffUser doctor = new StaffUser();
+        doctor.setClinic(clinic);
+        doctor.setFullName("New Doctor");
+        doctor.setEmail(UUID.randomUUID() + "@test.local");
+        doctor.setPasswordHash("test-password-hash");
+        doctor.setRole(StaffRole.DOCTOR);
+        staffUserRepository.saveAndFlush(doctor);
+
+        mockMvc.perform(get("/api/public/clinics/new-clinic/sessions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessions.length()").value(2))
+                .andExpect(jsonPath("$.sessions[0].type").value("MORNING"))
+                .andExpect(jsonPath("$.sessions[0].maxAppointments").value(8))
+                .andExpect(jsonPath("$.sessions[1].type").value("EVENING"));
+        mockMvc.perform(get("/api/public/clinics/new-clinic"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingAvailable").value(true));
+        assertEquals(2, clinicSessionRepository.findPublicSessions(clinic.getId(), sessionDate).size());
+        assertEquals(1, clinicSessionRepository.findPublicSessions(
+                clinicRepository.findBySlug("demo-dental").orElseThrow().getId(), sessionDate).size());
     }
 
     @Test

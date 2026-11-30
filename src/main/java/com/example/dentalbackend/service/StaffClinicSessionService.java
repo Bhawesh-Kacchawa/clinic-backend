@@ -2,6 +2,7 @@ package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.CreateClinicSessionRequest;
 import com.example.dentalbackend.dto.StaffClinicSessionResponse;
+import com.example.dentalbackend.dto.UpdateClinicSessionByTypeRequest;
 import com.example.dentalbackend.dto.UpdateClinicSessionRequest;
 import com.example.dentalbackend.dto.UpdateClinicSessionStatusRequest.BookingAction;
 import com.example.dentalbackend.entity.BookingStatus;
@@ -63,7 +64,7 @@ public class StaffClinicSessionService {
         validateTimes(request.startTime(), request.endTime());
 
         UUID clinicId = TenantContext.requireClinicId();
-        Clinic clinic = clinicRepository.findById(clinicId)
+        Clinic clinic = clinicRepository.findByIdForUpdate(clinicId)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
         StaffUser doctor = staffUserRepository
                 .findByIdAndClinic_IdAndActiveTrue(principal.staffId(), clinicId)
@@ -94,6 +95,24 @@ public class StaffClinicSessionService {
                         : BookingStatus.OPEN
         );
         return toResponse(clinicSessionRepository.save(session));
+    }
+
+    @Transactional
+    public StaffClinicSessionResponse updateForClinic(
+            UUID clinicId,
+            String slug,
+            SessionType type,
+            UpdateClinicSessionByTypeRequest request
+    ) {
+        TenantContext.verifyClinicId(clinicId);
+        if (request.type() != null && request.type() != type) {
+            throw new InvalidStaffRequestException("Session type must match the URL.");
+        }
+        ClinicSession session = findOwnedSession(request.id(), clinicId);
+        if (!session.getClinic().getSlug().equals(slug) || session.getType() != type) {
+            throw new NotFoundException("Clinic session not found.");
+        }
+        return update(clinicId, request.toUpdateRequest());
     }
 
     @Transactional

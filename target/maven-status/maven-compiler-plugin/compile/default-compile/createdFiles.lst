@@ -59,6 +59,7 @@ com/example/dentalbackend/controller/StaffQueueController.class
 com/example/dentalbackend/dto/package-info.class
 com/example/dentalbackend/controller/PublicClinicSessionController.class
 com/example/dentalbackend/controller/ClinicBookingController.class
+com/example/dentalbackend/dto/UpdateClinicSessionByTypeRequest.class
 com/example/dentalbackend/dto/BookingSessionResponse.class
 com/example/dentalbackend/entity/SessionType.class
 com/example/dentalbackend/controller/ClinicQueueController.class
@@ -86,6 +87,7 @@ com/example/dentalbackend/security/JwtService.class
 com/example/dentalbackend/entity/BookingState.class
 com/example/dentalbackend/config/CorsConfig.class
 com/example/dentalbackend/dto/ClinicSettingsRequest.class
+com/example/dentalbackend/service/DailyClinicSessionService.class
 com/example/dentalbackend/dto/StaffQueueBookingResponse.class
 com/example/dentalbackend/dto/PublicSessionDto.class
 com/example/dentalbackend/exception/QueueStateConflictException.class

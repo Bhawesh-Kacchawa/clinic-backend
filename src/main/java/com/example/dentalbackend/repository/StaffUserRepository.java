@@ -21,6 +21,8 @@ public interface StaffUserRepository extends JpaRepository<StaffUser, UUID> {
 
     List<StaffUser> findByClinic_IdAndRoleOrderByFullNameAscIdAsc(UUID clinicId, StaffRole role);
 
+    Optional<StaffUser> findFirstByClinic_IdAndRoleAndActiveTrueOrderByFullNameAscIdAsc(UUID clinicId, StaffRole role);
+
     Optional<StaffUser> findByIdAndClinic_IdAndRole(UUID id, UUID clinicId, StaffRole role);
 
     @Query("""

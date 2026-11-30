@@ -2,6 +2,7 @@ package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.PublicSessionDto;
 import com.example.dentalbackend.dto.PublicSessionsResponse;
+import com.example.dentalbackend.entity.BookingStatus;
 import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.ClinicRepository;
@@ -24,18 +25,21 @@ public class PublicClinicSessionService {
     private final ClinicRepository clinicRepository;
     private final ClinicSessionRepository clinicSessionRepository;
     private final Clock clock;
+    private final DailyClinicSessionService dailySessions;
 
     public PublicClinicSessionService(
             ClinicRepository clinicRepository,
             ClinicSessionRepository clinicSessionRepository,
-            Clock clock
+            Clock clock,
+            DailyClinicSessionService dailySessions
     ) {
         this.clinicRepository = clinicRepository;
         this.clinicSessionRepository = clinicSessionRepository;
         this.clock = clock;
+        this.dailySessions = dailySessions;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PublicSessionsResponse getTodaysSessions(String clinicSlug) {
         Instant serverTime = clock.instant();
         LocalDate today = serverTime.atZone(CLINIC_TIME_ZONE).toLocalDate();
@@ -43,6 +47,7 @@ public class PublicClinicSessionService {
         Clinic clinic = clinicRepository.findBySlug(clinicSlug)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
         try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            dailySessions.ensureToday(clinic.getId());
             return getTodaysSessions(today, serverTime);
         }
     }
@@ -57,18 +62,19 @@ public class PublicClinicSessionService {
                         session.endTime(),
                         session.maxAppointments(),
                         session.bookedCount(),
-                        ClinicBookingAvailability.statusAt(
-                                session.type(),
-                                today,
-                                session.bookingStatus(),
-                                session.morningBookingOverride(),
-                                serverTime
-                        ),
+                        effectiveStatus(session, today, serverTime),
                         session.bookingOpensAt(),
                         session.morningBookingOverride()
                 ))
                 .toList();
 
         return new PublicSessionsResponse(serverTime, sessions);
+    }
+
+    private BookingStatus effectiveStatus(PublicSessionDto session, LocalDate today, Instant now) {
+        BookingStatus status = ClinicBookingAvailability.statusAt(
+                session.type(), today, session.bookingStatus(), session.morningBookingOverride(), now);
+        return status == BookingStatus.SCHEDULED && !now.isBefore(session.bookingOpensAt())
+                ? BookingStatus.OPEN : status;
     }
 }

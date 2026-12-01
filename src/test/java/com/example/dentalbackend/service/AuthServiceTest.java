@@ -37,6 +37,7 @@ class AuthServiceTest {
         clinic.setPlanExpiryDate(LocalDate.of(2026, 11, 30));
         var active = service.login(new LoginRequest("doctor@example.test", "password"));
         assertEquals(clinic.getId(), active.clinicId());
+        assertEquals("Doctor Name", active.doctorName());
         assertEquals("Clinic", active.clinicName());
         assertEquals("clinic-b", active.clinicSlug());
         assertFalse(active.planExpired());
@@ -59,6 +60,7 @@ class AuthServiceTest {
         var response = serviceFor(user(StaffRole.SUPER_ADMIN, null))
                 .login(new LoginRequest("doctor@example.test", "password"));
         assertEquals("SUPER_ADMIN", response.role());
+        assertNull(response.doctorName());
         assertNull(response.clinicId());
         assertNull(response.clinicName());
         assertNull(response.clinicSlug());
@@ -68,6 +70,7 @@ class AuthServiceTest {
 
     private StaffUser user(StaffRole role, Clinic clinic) {
         StaffUser user = new StaffUser();
+        user.setFullName("Doctor Name");
         user.setRole(role);
         user.setClinic(clinic);
         user.setActive(true);

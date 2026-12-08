@@ -189,11 +189,16 @@ public class AdminClinicService {
     }
 
     private AdminClinicResponse toResponse(Clinic clinic, long appointmentsThisMonth) {
+        LocalDate today = clock.instant().atZone(CLINIC_TIME_ZONE).toLocalDate();
+        ClinicStatus status = clinic.getPlanExpiryDate() != null
+                && clinic.getPlanExpiryDate().isBefore(today)
+                ? ClinicStatus.EXPIRED
+                : ClinicStatus.valueOf(clinic.getStatus());
         return new AdminClinicResponse(
                 clinic.getId(),
                 clinic.getName(),
                 clinic.getSlug(),
-                ClinicStatus.valueOf(clinic.getStatus()),
+                status,
                 clinic.getPlan(),
                 clinic.getPlanExpiryDate(),
                 clinic.isMessagingEnabled(),

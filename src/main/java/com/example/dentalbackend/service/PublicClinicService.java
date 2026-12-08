@@ -33,22 +33,26 @@ public class PublicClinicService {
     private final ClinicRepository clinicRepository;
     private final ClinicSessionRepository clinicSessionRepository;
     private final Clock clock;
+    private final DailyClinicSessionService dailySessions;
 
     public PublicClinicService(
             ClinicRepository clinicRepository,
             ClinicSessionRepository clinicSessionRepository,
-            Clock clock
+            Clock clock,
+            DailyClinicSessionService dailySessions
     ) {
         this.clinicRepository = clinicRepository;
         this.clinicSessionRepository = clinicSessionRepository;
         this.clock = clock;
+        this.dailySessions = dailySessions;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PublicClinicResponse getClinic(String slug) {
         Clinic clinic = clinicRepository.findBySlug(slug)
                 .orElseThrow(() -> new NotFoundException("Clinic not found."));
         try (TenantContext.Scope ignored = TenantContext.use(clinic.getId())) {
+            dailySessions.ensureToday(clinic.getId());
             return getClinic(clinic);
         }
     }

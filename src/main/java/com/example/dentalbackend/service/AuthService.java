@@ -3,6 +3,7 @@ package com.example.dentalbackend.service;
 import com.example.dentalbackend.dto.LoginRequest;
 import com.example.dentalbackend.dto.LoginResponse;
 import com.example.dentalbackend.entity.Clinic;
+import com.example.dentalbackend.entity.StaffRole;
 import com.example.dentalbackend.entity.StaffUser;
 import com.example.dentalbackend.exception.InvalidCredentialsException;
 import com.example.dentalbackend.repository.StaffUserRepository;
@@ -61,8 +62,10 @@ public class AuthService {
                 "Bearer",
                 jwtService.getExpirationSeconds(),
                 staffUser.getRole().name(),
+                staffUser.getRole() == StaffRole.DOCTOR ? staffUser.getFullName() : null,
                 clinic == null ? null : clinic.getId(),
                 clinic == null ? null : clinic.getName(),
+                clinic == null ? null : clinic.getSlug(),
                 planExpired,
                 daysLeft
         );

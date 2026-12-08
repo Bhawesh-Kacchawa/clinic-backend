@@ -8,8 +8,10 @@ public record LoginResponse(
         String tokenType,
         long expiresIn,
         String role,
+        String doctorName,
         UUID clinicId,
         String clinicName,
+        String clinicSlug,
         Boolean planExpired,
         Long daysLeft
 ) {

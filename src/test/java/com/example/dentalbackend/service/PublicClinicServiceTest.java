@@ -55,7 +55,7 @@ class PublicClinicServiceTest {
         var response = new PublicClinicService(
                 clinicRepository,
                 sessionRepository,
-                Clock.fixed(NOW, ZoneId.of("UTC"))
+                Clock.fixed(NOW, ZoneId.of("UTC")), mock(DailyClinicSessionService.class)
         ).getClinic("test-clinic");
 
         assertEquals("Test Clinic", response.name());
@@ -80,7 +80,7 @@ class PublicClinicServiceTest {
         var response = new PublicClinicService(
                 clinicRepository,
                 sessionRepository,
-                Clock.fixed(NOW, ZoneId.of("UTC"))
+                Clock.fixed(NOW, ZoneId.of("UTC")), mock(DailyClinicSessionService.class)
         ).getClinic("test-clinic");
 
         assertFalse(response.bookingAvailable());
@@ -98,12 +98,14 @@ class PublicClinicServiceTest {
         Instant opening = Instant.parse("2026-11-29T11:30:00Z");
         when(sessions.findPublicSessions(clinic.getId(), LocalDate.of(2026, 11, 29)))
                 .thenReturn(List.of(session(SessionType.EVENING, BookingStatus.SCHEDULED, opening, 0)));
-        var before = new PublicClinicService(clinics, sessions, Clock.fixed(NOW, ZoneId.of("UTC")))
+        var before = new PublicClinicService(clinics, sessions, Clock.fixed(NOW, ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class))
                 .getClinic("clinic");
         assertFalse(before.bookingAvailable());
         assertEquals("Bookings open at 5:00 PM", before.message());
         assertEquals(opening, before.bookingOpensAt());
-        var atOpening = new PublicClinicService(clinics, sessions, Clock.fixed(opening, ZoneId.of("UTC")))
+        var atOpening = new PublicClinicService(clinics, sessions, Clock.fixed(opening, ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class))
                 .getClinic("clinic");
         assertTrue(atOpening.bookingAvailable());
         assertNull(atOpening.bookingOpensAt());
@@ -122,7 +124,8 @@ class PublicClinicServiceTest {
                         session(SessionType.EVENING, BookingStatus.SCHEDULED, NOW.plusSeconds(60), 20),
                         session(SessionType.MORNING, BookingStatus.SCHEDULED,
                                 Instant.parse("2026-11-29T07:00:00Z"), 0)));
-        var response = new PublicClinicService(clinics, sessions, Clock.fixed(NOW, ZoneId.of("UTC")))
+        var response = new PublicClinicService(clinics, sessions, Clock.fixed(NOW, ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class))
                 .getClinic("clinic");
         assertFalse(response.bookingAvailable());
         assertEquals("Bookings are closed for today", response.message());

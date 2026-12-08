@@ -1,5 +1,7 @@
 com/example/dentalbackend/security/JwtServiceTest.class
+com/example/dentalbackend/controller/ClinicQueueControllerTest.class
 com/example/dentalbackend/service/PublicBookingServiceTest.class
+com/example/dentalbackend/service/DailyClinicSessionServiceTest.class
 com/example/dentalbackend/service/StaffQueueServiceTest.class
 com/example/dentalbackend/service/StaffClinicSessionServiceTest.class
 com/example/dentalbackend/PublicBookingIntegrationTest.class

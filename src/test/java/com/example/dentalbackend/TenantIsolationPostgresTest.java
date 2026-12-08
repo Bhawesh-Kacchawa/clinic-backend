@@ -18,6 +18,7 @@ import com.example.dentalbackend.security.JwtService;
 import com.example.dentalbackend.security.TenantContext;
 import com.example.dentalbackend.service.PublicBookingRateLimiter;
 import com.example.dentalbackend.service.AdminClinicService;
+import com.example.dentalbackend.service.PublicClinicService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,7 @@ class TenantIsolationPostgresTest {
     static void databaseProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> System.getenv("TENANT_TEST_DB_URL"));
         registry.add("spring.datasource.username", () -> System.getenv("TENANT_TEST_DB_USER"));
-        registry.add("spring.datasource.password", () -> "");
+        registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("TENANT_TEST_DB_PASSWORD", ""));
         registry.add("app.jwt.secret", () -> Base64.getEncoder().encodeToString(
                 "test-secret-with-more-than-32-bytes-for-hmac".getBytes(StandardCharsets.UTF_8)));
     }
@@ -87,6 +88,7 @@ class TenantIsolationPostgresTest {
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private PublicBookingRateLimiter rateLimiter;
     @Autowired private AdminClinicService adminClinicService;
+    @Autowired private PublicClinicService publicClinicService;
     @Autowired private PasswordEncoder passwordEncoder;
 
     private Clinic clinicA;
@@ -148,6 +150,55 @@ class TenantIsolationPostgresTest {
         clinics.flush();
         assertEquals(7, clinics.findById(clinicA.getId()).orElseThrow().getMaxPerShift());
         assertEquals(20, clinics.findById(clinicB.getId()).orElseThrow().getMaxPerShift());
+    }
+
+    @Test
+    void updatesSessionByClinicSlugAndTypeWithoutCrossingTenants() throws Exception {
+        ClinicSession ownSession = new ClinicSession();
+        ownSession.setClinic(clinicA);
+        ownSession.setDoctor(doctorA);
+        ownSession.setType(SessionType.EVENING);
+        ownSession.setDate(LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1));
+        ownSession.setStartTime(LocalTime.of(11, 30));
+        ownSession.setEndTime(LocalTime.of(15, 30));
+        ownSession.setMaxAppointments(20);
+        ownSession.setAvgMinutes(15);
+        ownSession.setBookingOpensAt(Instant.parse("2026-11-29T18:30:00Z"));
+        ownSession.setBookingStatus(BookingStatus.OPEN);
+        ownSession = sessions.saveAndFlush(ownSession);
+        String bearer = "Bearer " + tokenA;
+        String body = """
+                {"id":"%s","type":"EVENING","startTime":"17:00","endTime":"21:00",
+                 "maxAppointments":20,"bookingOpensAt":"2026-11-29T18:30:00.000Z"}
+                """.formatted(ownSession.getId());
+
+        mvc.perform(put("/api/clinics/{slug}/sessions/EVENING", clinicA.getSlug())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ownSession.getId().toString()))
+                .andExpect(jsonPath("$.startTime").value("17:00:00"))
+                .andExpect(jsonPath("$.endTime").value("21:00:00"))
+                .andExpect(jsonPath("$.avgMinutes").value(15));
+        sessions.flush();
+        assertEquals(LocalTime.of(17, 0), sessions.findById(ownSession.getId()).orElseThrow().getStartTime());
+
+        mvc.perform(put("/api/clinics/{slug}/sessions/EVENING", clinicB.getSlug())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/clinics/{slug}/sessions/EVENING", clinicA.getSlug())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace(ownSession.getId().toString(), sessionB.getId().toString())))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/clinics/{slug}/sessions/MORNING", clinicA.getSlug())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("\"EVENING\"", "\"MORNING\"")))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/clinics/{slug}/sessions/MORNING", clinicA.getSlug())
+                        .header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/clinics/{slug}/sessions/EVENING", clinicA.getSlug())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -243,6 +294,18 @@ class TenantIsolationPostgresTest {
     void unavailableProfileBlocksBothBookingRoutesIncludingFutureSessions() throws Exception {
         sessionB.setBookingStatus(BookingStatus.PAUSED);
         sessions.saveAndFlush(sessionB);
+        ClinicSession morning = new ClinicSession();
+        morning.setClinic(clinicB);
+        morning.setDoctor(sessionB.getDoctor());
+        morning.setType(SessionType.MORNING);
+        morning.setDate(sessionB.getDate());
+        morning.setStartTime(LocalTime.of(9, 0));
+        morning.setEndTime(LocalTime.of(13, 0));
+        morning.setMaxAppointments(20);
+        morning.setAvgMinutes(15);
+        morning.setBookingOpensAt(Instant.now().minusSeconds(60));
+        morning.setBookingStatus(BookingStatus.PAUSED);
+        sessions.saveAndFlush(morning);
         ClinicSession future = new ClinicSession();
         future.setClinic(clinicB);
         future.setDoctor(sessionB.getDoctor());
@@ -284,6 +347,73 @@ class TenantIsolationPostgresTest {
                 .andExpect(jsonPath("$.shifts[1].name").value("EVENING"))
                 .andExpect(jsonPath("$.shifts[1].start").value("17:00:00"))
                 .andExpect(jsonPath("$.shifts[1].end").value("21:00:00"));
+    }
+
+    @Test
+    void createsTodaysSessionsForNewClinicWithoutChangingAnotherClinic() throws Exception {
+        clinicA.setMaxPerShift(8);
+        clinics.saveAndFlush(clinicA);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+
+        mvc.perform(get("/api/public/clinics/{slug}/sessions", clinicA.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessions.length()").value(2))
+                .andExpect(jsonPath("$.sessions[0].type").value("MORNING"))
+                .andExpect(jsonPath("$.sessions[0].maxAppointments").value(8))
+                .andExpect(jsonPath("$.sessions[1].type").value("EVENING"));
+        mvc.perform(get("/api/public/clinics/{slug}", clinicA.getSlug()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingAvailable").value(true));
+        mvc.perform(post("/api/public/clinics/{slug}/appointments", clinicA.getSlug())
+                        .with(fromIp(clientIp)).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":"EVENING","patientName":"Patient","phone":"5550000000"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.session.sessionId").value(
+                        sessions.findByClinic_IdAndDateAndType(clinicA.getId(), today, SessionType.EVENING)
+                                .orElseThrow().getId().toString()));
+        assertEquals(2, sessions.findPublicSessions(clinicA.getId(), today).size());
+        assertEquals(1, sessions.findPublicSessions(clinicB.getId(), today).size());
+        assertEquals(sessionB.getId(), sessions.findByClinic_IdAndDateAndType(
+                clinicB.getId(), today, SessionType.EVENING).orElseThrow().getId());
+    }
+
+    @Test
+    void concurrentRequestsCreateOnlyOneSessionPerShift() throws Exception {
+        TransactionTemplate independent = new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Clinic clinic = independent.execute(status -> {
+            Clinic created = saveClinic();
+            saveDoctor(created);
+            return created;
+        });
+        var executor = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < 8; i++) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    publicClinicService.getClinic(clinic.getSlug());
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> result : results) {
+                result.get();
+            }
+            Long count = independent.execute(status -> (long) sessions.findPublicSessions(
+                    clinic.getId(), LocalDate.now(ZoneId.of("Asia/Kolkata"))).size());
+            assertEquals(2L, count);
+        } finally {
+            executor.shutdownNow();
+            independent.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM clinic_session WHERE clinic_id = ?", clinic.getId());
+                jdbc.update("DELETE FROM staff_user WHERE clinic_id = ?", clinic.getId());
+                jdbc.update("DELETE FROM clinic WHERE id = ?", clinic.getId());
+            });
+        }
     }
 
     @Test
@@ -572,8 +702,10 @@ class TenantIsolationPostgresTest {
                                 """.formatted(doctorA.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("DOCTOR"))
+                .andExpect(jsonPath("$.doctorName").value(doctorA.getFullName()))
                 .andExpect(jsonPath("$.clinicId").value(clinicA.getId().toString()))
                 .andExpect(jsonPath("$.clinicName").value(clinicA.getName()))
+                .andExpect(jsonPath("$.clinicSlug").value(clinicA.getSlug()))
                 .andExpect(jsonPath("$.planExpired").value(true))
                 .andExpect(jsonPath("$.daysLeft").value(-1))
                 .andReturn();
@@ -596,7 +728,7 @@ class TenantIsolationPostgresTest {
                 .andExpect(jsonPath("$.role").value("SUPER_ADMIN"))
                 .andReturn();
         var json = objectMapper.readTree(superLogin.getResponse().getContentAsString());
-        for (String field : List.of("clinicId", "clinicName", "planExpired", "daysLeft")) {
+        for (String field : List.of("doctorName", "clinicId", "clinicName", "clinicSlug", "planExpired", "daysLeft")) {
             assertTrue(json.has(field) && json.get(field).isNull(), field);
         }
     }

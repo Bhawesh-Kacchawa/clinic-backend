@@ -55,7 +55,7 @@ class PublicBookingServiceTest {
                 mock(ClinicRepository.class),
                 publicClinicService,
                 "clinic",
-                Clock.fixed(noonInIndia, ZoneId.of("UTC"))
+                Clock.fixed(noonInIndia, ZoneId.of("UTC")), mock(DailyClinicSessionService.class)
         );
 
         assertThrows(
@@ -97,7 +97,8 @@ class PublicBookingServiceTest {
         );
         PublicBookingService service = new PublicBookingService(
                 sessionRepository, bookingRepository, mock(ClinicRepository.class), publicClinicService, "clinic",
-                Clock.fixed(Instant.parse("2026-11-25T06:30:00Z"), ZoneId.of("UTC"))
+                Clock.fixed(Instant.parse("2026-11-25T06:30:00Z"), ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class)
         );
 
         assertEquals(1, service.createBooking(request).tokenNo());
@@ -106,7 +107,8 @@ class PublicBookingServiceTest {
 
         PublicBookingService nextDay = new PublicBookingService(
                 sessionRepository, bookingRepository, mock(ClinicRepository.class), publicClinicService, "clinic",
-                Clock.fixed(Instant.parse("2026-11-25T18:30:00Z"), ZoneId.of("UTC"))
+                Clock.fixed(Instant.parse("2026-11-25T18:30:00Z"), ZoneId.of("UTC")),
+                mock(DailyClinicSessionService.class)
         );
         assertThrows(BookingClosedException.class, () -> nextDay.createBooking(request));
     }

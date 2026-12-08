@@ -1,10 +1,13 @@
 package com.example.dentalbackend.service;
 
+import com.example.dentalbackend.dto.UpdateClinicSessionByTypeRequest;
 import com.example.dentalbackend.dto.UpdateClinicSessionStatusRequest.BookingAction;
 import com.example.dentalbackend.entity.BookingStatus;
+import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.ClinicSession;
 import com.example.dentalbackend.entity.SessionType;
 import com.example.dentalbackend.entity.StaffUser;
+import com.example.dentalbackend.exception.InvalidStaffRequestException;
 import com.example.dentalbackend.exception.NotFoundException;
 import com.example.dentalbackend.repository.BookingRepository;
 import com.example.dentalbackend.repository.ClinicRepository;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -92,6 +96,49 @@ class StaffClinicSessionServiceTest {
         afternoonService.updateStatus(clinicId, sessionId, BookingAction.CLOSE);
         assertEquals(BookingStatus.CLOSED, session.getBookingStatus());
         assertFalse(session.isMorningBookingOverride());
+    }
+
+    @Test
+    void updateBySlugChecksOwnershipTypeAndAppliesChanges() {
+        UUID clinicId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        tenantScope = TenantContext.use(clinicId);
+        Clinic clinic = new Clinic();
+        clinic.setId(clinicId);
+        clinic.setSlug("demo-dental");
+        ClinicSession session = new ClinicSession();
+        session.setId(sessionId);
+        session.setClinic(clinic);
+        session.setDoctor(new StaffUser());
+        session.setType(SessionType.EVENING);
+        session.setStartTime(LocalTime.of(11, 30));
+        session.setEndTime(LocalTime.of(15, 30));
+        session.setAvgMinutes(15);
+        ClinicSessionRepository repository = mock(ClinicSessionRepository.class);
+        when(repository.findByIdAndClinic_Id(sessionId, clinicId)).thenReturn(Optional.of(session));
+        when(repository.save(any(ClinicSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        StaffClinicSessionService service = service(repository, Instant.now());
+        UpdateClinicSessionByTypeRequest request = new UpdateClinicSessionByTypeRequest(
+                sessionId, SessionType.EVENING, LocalTime.of(17, 0), LocalTime.of(21, 0),
+                null, null, null);
+
+        assertThrows(NotFoundException.class,
+                () -> service.updateForClinic(clinicId, "another-clinic", SessionType.EVENING, request));
+        assertThrows(InvalidStaffRequestException.class,
+                () -> service.updateForClinic(clinicId, "demo-dental", SessionType.MORNING, request));
+        UpdateClinicSessionByTypeRequest wrongType = new UpdateClinicSessionByTypeRequest(
+                sessionId, SessionType.MORNING, LocalTime.of(17, 0), LocalTime.of(21, 0), null, null, null);
+        assertThrows(NotFoundException.class,
+                () -> service.updateForClinic(clinicId, "demo-dental", SessionType.MORNING, wrongType));
+        UpdateClinicSessionByTypeRequest foreign = new UpdateClinicSessionByTypeRequest(
+                UUID.randomUUID(), SessionType.EVENING, LocalTime.of(17, 0), LocalTime.of(21, 0), null, null, null);
+        assertThrows(NotFoundException.class,
+                () -> service.updateForClinic(clinicId, "demo-dental", SessionType.EVENING, foreign));
+
+        var response = service.updateForClinic(clinicId, "demo-dental", SessionType.EVENING, request);
+        assertEquals(LocalTime.of(17, 0), response.startTime());
+        assertEquals(LocalTime.of(21, 0), response.endTime());
+        assertEquals(15, response.avgMinutes());
     }
 
     private StaffClinicSessionService service(ClinicSessionRepository repository, Instant now) {

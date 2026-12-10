@@ -141,6 +141,42 @@ class StaffClinicSessionServiceTest {
         assertEquals(15, response.avgMinutes());
     }
 
+    @Test
+    void dashboardSessionChangesBecomeClinicDefaults() {
+        UUID clinicId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        tenantScope = TenantContext.use(clinicId);
+        Clinic clinic = new Clinic();
+        clinic.setId(clinicId);
+        clinic.setSlug("demo-dental");
+        clinic.setEveningMaxPerShift(20);
+        ClinicSession session = new ClinicSession();
+        session.setId(sessionId);
+        session.setClinic(clinic);
+        session.setDoctor(new StaffUser());
+        session.setType(SessionType.EVENING);
+        session.setStartTime(LocalTime.of(17, 0));
+        session.setEndTime(LocalTime.of(21, 0));
+        session.setMaxAppointments(20);
+        session.setAvgMinutes(15);
+        ClinicSessionRepository repository = mock(ClinicSessionRepository.class);
+        when(repository.findByIdAndClinic_Id(sessionId, clinicId)).thenReturn(Optional.of(session));
+        when(repository.save(any(ClinicSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        StaffClinicSessionService service = service(repository, Instant.now());
+
+        service.updateForClinic(clinicId, "demo-dental", SessionType.EVENING, new UpdateClinicSessionByTypeRequest(
+                sessionId, SessionType.EVENING, LocalTime.of(16, 0), LocalTime.of(20, 30), 35, null,
+                Instant.parse("2026-11-25T02:30:00Z")));
+
+        assertEquals(LocalTime.of(16, 0), clinic.getEveningStart());
+        assertEquals(LocalTime.of(20, 30), clinic.getEveningEnd());
+        assertEquals(35, clinic.getEveningMaxPerShift());
+        assertEquals(LocalTime.of(8, 0), clinic.getBookingOpenTime());
+        assertEquals(LocalTime.of(9, 0), clinic.getMorningStart());
+        assertEquals(20, clinic.getMorningMaxPerShift());
+        assertEquals(15, clinic.getAvgMinutesPerPatient());
+    }
+
     private StaffClinicSessionService service(ClinicSessionRepository repository, Instant now) {
         return new StaffClinicSessionService(
                 repository,

@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.example.dentalbackend.TenantIsolationPostgresTest
 -------------------------------------------------------------------------------
-Tests run: 18, Failures: 0, Errors: 0, Skipped: 18, Time elapsed: 0.006 s -- in com.example.dentalbackend.TenantIsolationPostgresTest
+Tests run: 21, Failures: 0, Errors: 0, Skipped: 21, Time elapsed: 0.005 s -- in com.example.dentalbackend.TenantIsolationPostgresTest

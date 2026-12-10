@@ -13,6 +13,8 @@ public record ClinicSettingsRequest(
         @Positive int maxPerShift,
         @Positive int avgMinutesPerPatient,
         @NotNull LocalTime bookingOpenTime,
-        boolean bookingEnabled
+        boolean bookingEnabled,
+        @Positive Integer morningMaxPerShift,
+        @Positive Integer eveningMaxPerShift
 ) {
 }

@@ -94,6 +94,8 @@ public class StaffClinicSessionService {
                         ? BookingStatus.SCHEDULED
                         : BookingStatus.OPEN
         );
+        applyAsClinicDefaults(session, request.startTime(), request.endTime(), request.maxAppointments(),
+                request.avgMinutes(), request.bookingOpensAt());
         return toResponse(clinicSessionRepository.save(session));
     }
 
@@ -157,7 +159,57 @@ public class StaffClinicSessionService {
                 session.setBookingStatus(BookingStatus.OPEN);
             }
         }
+        applyAsClinicDefaults(session, request.startTime(), request.endTime(), request.maxAppointments(),
+                request.avgMinutes(), request.bookingOpensAt());
         return toResponse(clinicSessionRepository.save(session));
+    }
+
+    /**
+     * A session the clinic sets up from its dashboard becomes the clinic's default for that
+     * session type, so the daily sessions generated afterwards use the same timing and capacity.
+     */
+    private void applyAsClinicDefaults(
+            ClinicSession session,
+            LocalTime startTime,
+            LocalTime endTime,
+            Integer maxAppointments,
+            Integer avgMinutes,
+            Instant bookingOpensAt
+    ) {
+        Clinic clinic = session.getClinic();
+        boolean morning = session.getType() == SessionType.MORNING;
+        if (startTime != null || endTime != null) {
+            LocalTime start = startTime != null ? startTime : (morning ? clinic.getMorningStart() : clinic.getEveningStart());
+            LocalTime end = endTime != null ? endTime : (morning ? clinic.getMorningEnd() : clinic.getEveningEnd());
+            if (!start.isBefore(end)) {
+                // Only one end was changed and it no longer fits the old default; use the session's valid range.
+                start = session.getStartTime();
+                end = session.getEndTime();
+            }
+            if (morning) {
+                clinic.setMorningStart(start);
+                clinic.setMorningEnd(end);
+            } else {
+                clinic.setEveningStart(start);
+                clinic.setEveningEnd(end);
+            }
+        }
+        if (maxAppointments != null) {
+            if (morning) {
+                clinic.setMorningMaxPerShift(maxAppointments);
+            } else {
+                clinic.setEveningMaxPerShift(maxAppointments);
+            }
+        }
+        clinic.setMaxPerShift(Math.max(clinic.getMorningMaxPerShift(), clinic.getEveningMaxPerShift()));
+        if (avgMinutes != null) {
+            clinic.setAvgMinutesPerPatient(avgMinutes);
+        }
+        if (bookingOpensAt != null) {
+            clinic.setBookingOpenTime(bookingOpensAt
+                    .atZone(ClinicBookingAvailability.CLINIC_TIME_ZONE).toLocalTime());
+        }
+        clinicRepository.save(clinic);
     }
 
     @Transactional

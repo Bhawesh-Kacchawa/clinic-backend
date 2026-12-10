@@ -10,6 +10,8 @@ public record ClinicSettingsResponse(
         int maxPerShift,
         int avgMinutesPerPatient,
         LocalTime bookingOpenTime,
-        boolean bookingEnabled
+        boolean bookingEnabled,
+        int morningMaxPerShift,
+        int eveningMaxPerShift
 ) {
 }

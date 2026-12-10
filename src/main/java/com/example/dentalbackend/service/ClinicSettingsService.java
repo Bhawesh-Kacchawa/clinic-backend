@@ -42,6 +42,10 @@ public class ClinicSettingsService {
         clinic.setEveningStart(request.eveningStart());
         clinic.setEveningEnd(request.eveningEnd());
         clinic.setMaxPerShift(request.maxPerShift());
+        clinic.setMorningMaxPerShift(request.morningMaxPerShift() != null
+                ? request.morningMaxPerShift() : request.maxPerShift());
+        clinic.setEveningMaxPerShift(request.eveningMaxPerShift() != null
+                ? request.eveningMaxPerShift() : request.maxPerShift());
         clinic.setAvgMinutesPerPatient(request.avgMinutesPerPatient());
         clinic.setBookingOpenTime(request.bookingOpenTime());
         clinic.setBookingEnabled(request.bookingEnabled());
@@ -62,7 +66,9 @@ public class ClinicSettingsService {
                 clinic.getMaxPerShift(),
                 clinic.getAvgMinutesPerPatient(),
                 clinic.getBookingOpenTime(),
-                clinic.isBookingEnabled()
+                clinic.isBookingEnabled(),
+                clinic.getMorningMaxPerShift(),
+                clinic.getEveningMaxPerShift()
         );
     }
 }

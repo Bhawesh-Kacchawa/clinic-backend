@@ -84,6 +84,7 @@ com/example/dentalbackend/exception/BookingClosedException.class
 com/example/dentalbackend/security/StaffPrincipal.class
 com/example/dentalbackend/controller/PublicClinicController.class
 com/example/dentalbackend/config/PublicBookingRateLimitConfig$1.class
+com/example/dentalbackend/dto/AdminClinicSessionRequest.class
 com/example/dentalbackend/security/JwtService.class
 com/example/dentalbackend/entity/BookingState.class
 com/example/dentalbackend/config/CorsConfig.class

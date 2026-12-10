@@ -681,7 +681,7 @@ class TenantIsolationPostgresTest {
         String slug = "rollback-" + UUID.randomUUID();
         CreateAdminClinicRequest request = new CreateAdminClinicRequest(
                 "Clinic", slug, "MONTHLY", null, "x".repeat(151),
-                UUID.randomUUID() + "@example.test", "password", null, null);
+                UUID.randomUUID() + "@example.test", "password", null, null, null, null);
         TransactionTemplate independent = new TransactionTemplate(transactions);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         assertThrows(DataIntegrityViolationException.class,

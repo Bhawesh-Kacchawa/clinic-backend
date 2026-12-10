@@ -73,6 +73,12 @@ public class Clinic {
     @Column(name = "max_per_shift", nullable = false)
     private int maxPerShift = 20;
 
+    @Column(name = "morning_max_per_shift", nullable = false)
+    private int morningMaxPerShift = 20;
+
+    @Column(name = "evening_max_per_shift", nullable = false)
+    private int eveningMaxPerShift = 20;
+
     @Column(name = "avg_minutes_per_patient", nullable = false)
     private int avgMinutesPerPatient = 15;
 

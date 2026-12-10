@@ -1,11 +1,15 @@
 package com.example.dentalbackend.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
 
 public record CreateAdminClinicRequest(
         @NotBlank @Size(max = 150) String name,
@@ -16,6 +20,8 @@ public record CreateAdminClinicRequest(
         @NotBlank @Email @Size(max = 254) String doctorEmail,
         @NotBlank @Size(max = 72) String tempPassword,
         @Size(max = 500) String address,
-        @Size(max = 30) String phone
+        @Size(max = 30) String phone,
+        LocalTime bookingOpenTime,
+        @Size(max = 2) List<@Valid @NotNull AdminClinicSessionRequest> sessions
 ) {
 }

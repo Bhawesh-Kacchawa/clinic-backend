@@ -1,6 +1,10 @@
 package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.AdminClinicResponse;
+import com.example.dentalbackend.dto.AdminClinicSessionRequest;
+import com.example.dentalbackend.entity.SessionType;
+import java.util.EnumSet;
+import java.util.Set;
 import com.example.dentalbackend.dto.AdminDoctorResponse;
 import com.example.dentalbackend.dto.CreateAdminClinicRequest;
 import com.example.dentalbackend.dto.UpdateAdminDoctorRequest;
@@ -94,6 +98,7 @@ public class AdminClinicService {
         clinic.setPlan(request.plan().trim());
         clinic.setPlanExpiryDate(request.planExpiryDate());
         clinic.setStatus(ClinicStatus.ACTIVE.name());
+        applySessionDefaults(clinic, request);
         try {
             clinic = clinicRepository.saveAndFlush(clinic);
         } catch (DataIntegrityViolationException exception) {
@@ -183,6 +188,35 @@ public class AdminClinicService {
                 throw exception;
             }
         }
+    }
+
+    private static void applySessionDefaults(Clinic clinic, CreateAdminClinicRequest request) {
+        if (request.bookingOpenTime() != null) {
+            clinic.setBookingOpenTime(request.bookingOpenTime());
+        }
+        if (request.sessions() == null) {
+            return;
+        }
+        Set<SessionType> seen = EnumSet.noneOf(SessionType.class);
+        for (AdminClinicSessionRequest session : request.sessions()) {
+            if (!seen.add(session.type())) {
+                throw new InvalidStaffRequestException("Duplicate session type: " + session.type() + ".");
+            }
+            if (!session.startTime().isBefore(session.endTime())) {
+                throw new InvalidStaffRequestException(
+                        session.type() + " session startTime must be before endTime.");
+            }
+            if (session.type() == SessionType.MORNING) {
+                clinic.setMorningStart(session.startTime());
+                clinic.setMorningEnd(session.endTime());
+                clinic.setMorningMaxPerShift(session.maxAppointments());
+            } else {
+                clinic.setEveningStart(session.startTime());
+                clinic.setEveningEnd(session.endTime());
+                clinic.setEveningMaxPerShift(session.maxAppointments());
+            }
+        }
+        clinic.setMaxPerShift(Math.max(clinic.getMorningMaxPerShift(), clinic.getEveningMaxPerShift()));
     }
 
     private static String trimToNull(String value) {

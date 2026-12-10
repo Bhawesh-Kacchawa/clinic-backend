@@ -43,6 +43,7 @@ class DailyClinicSessionServiceTest {
         clinic.setEveningStart(LocalTime.of(18, 0));
         clinic.setEveningEnd(LocalTime.of(20, 0));
         clinic.setMaxPerShift(7);
+        clinic.setEveningMaxPerShift(7);
         clinic.setAvgMinutesPerPatient(12);
         clinic.setBookingOpenTime(LocalTime.of(11, 0));
         StaffUser doctor = new StaffUser();

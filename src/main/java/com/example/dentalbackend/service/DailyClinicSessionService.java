@@ -83,7 +83,9 @@ public class DailyClinicSessionService {
         session.setType(type);
         session.setStartTime(type == SessionType.MORNING ? clinic.getMorningStart() : clinic.getEveningStart());
         session.setEndTime(type == SessionType.MORNING ? clinic.getMorningEnd() : clinic.getEveningEnd());
-        session.setMaxAppointments(clinic.getMaxPerShift());
+        session.setMaxAppointments(type == SessionType.MORNING
+                ? clinic.getMorningMaxPerShift()
+                : clinic.getEveningMaxPerShift());
         session.setAvgMinutes(clinic.getAvgMinutesPerPatient());
         Instant opensAt = date.atTime(clinic.getBookingOpenTime())
                 .atZone(ClinicBookingAvailability.CLINIC_TIME_ZONE).toInstant();

@@ -71,6 +71,7 @@ com/example/dentalbackend/exception/DuplicateBookingException.class
 com/example/dentalbackend/dto/StaffAuditLogResponse.class
 com/example/dentalbackend/exception/InvalidStaffRequestException.class
 com/example/dentalbackend/dto/CreatePublicBookingRequest.class
+com/example/dentalbackend/dto/UpdateClinicContactRequest.class
 com/example/dentalbackend/dto/UpdateClinicSessionStatusRequest$BookingAction.class
 com/example/dentalbackend/config/DevDataSeedConfiguration$DevDataSeeder.class
 com/example/dentalbackend/dto/UndoQueueActionRequest.class

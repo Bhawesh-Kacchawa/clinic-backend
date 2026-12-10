@@ -1,6 +1,7 @@
 package com.example.dentalbackend.service;
 
 import com.example.dentalbackend.dto.CreateAdminClinicRequest;
+import com.example.dentalbackend.dto.UpdateClinicContactRequest;
 import com.example.dentalbackend.entity.Clinic;
 import com.example.dentalbackend.entity.ClinicStatus;
 import com.example.dentalbackend.repository.BookingRepository;
@@ -67,6 +68,25 @@ class AdminClinicServiceTest {
                 " ", null));
         assertNull(withoutContact.address());
         assertNull(withoutContact.phone());
+    }
+
+    @Test
+    void updatesContactDetailsOfExistingClinic() {
+        ClinicRepository clinics = mock(ClinicRepository.class);
+        Clinic clinic = clinicWithPlanExpiry(null);
+        when(clinics.findById(clinic.getId())).thenReturn(java.util.Optional.of(clinic));
+        when(clinics.save(any(Clinic.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        AdminClinicService service = new AdminClinicService(
+                clinics, mock(StaffUserRepository.class), mock(BookingRepository.class),
+                mock(PasswordEncoder.class), Clock.systemUTC());
+
+        var response = service.updateContact(clinic.getId(),
+                new UpdateClinicContactRequest("  45 Park Road ", " 9876543210 "));
+
+        assertEquals("45 Park Road", response.address());
+        assertEquals("9876543210", response.phone());
+        assertEquals("45 Park Road", clinic.getAddress());
+        assertEquals("9876543210", clinic.getPhone());
     }
 
     private Clinic clinicWithPlanExpiry(LocalDate planExpiryDate) {

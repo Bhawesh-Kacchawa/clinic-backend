@@ -4,6 +4,7 @@ import com.example.dentalbackend.dto.AdminClinicResponse;
 import com.example.dentalbackend.dto.AdminDoctorResponse;
 import com.example.dentalbackend.dto.CreateAdminClinicRequest;
 import com.example.dentalbackend.dto.UpdateAdminDoctorRequest;
+import com.example.dentalbackend.dto.UpdateClinicContactRequest;
 import com.example.dentalbackend.dto.UpdateClinicPlanRequest;
 import com.example.dentalbackend.dto.UpdateClinicStatusRequest;
 import com.example.dentalbackend.entity.Clinic;
@@ -87,8 +88,8 @@ public class AdminClinicService {
         }
         Clinic clinic = new Clinic();
         clinic.setName(request.name().trim());
-        clinic.setAddress(request.address() == null || request.address().isBlank() ? null : request.address().trim());
-        clinic.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
+        clinic.setAddress(trimToNull(request.address()));
+        clinic.setPhone(trimToNull(request.phone()));
         clinic.setSlug(slug);
         clinic.setPlan(request.plan().trim());
         clinic.setPlanExpiryDate(request.planExpiryDate());
@@ -139,6 +140,16 @@ public class AdminClinicService {
     }
 
     @Transactional
+    public AdminClinicResponse updateContact(UUID clinicId, UpdateClinicContactRequest request) {
+        try (TenantContext.Scope ignored = TenantContext.use(clinicId)) {
+            Clinic clinic = findClinic();
+            clinic.setAddress(trimToNull(request.address()));
+            clinic.setPhone(trimToNull(request.phone()));
+            return toResponse(clinicRepository.save(clinic), appointmentsThisMonth());
+        }
+    }
+
+    @Transactional
     public AdminDoctorResponse updateDoctor(UUID clinicId, UUID doctorId, UpdateAdminDoctorRequest request) {
         if (request.email() == null && request.password() == null) {
             throw new InvalidStaffRequestException("Provide an email or password to update.");
@@ -172,6 +183,10 @@ public class AdminClinicService {
                 throw exception;
             }
         }
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private Clinic findClinic() {

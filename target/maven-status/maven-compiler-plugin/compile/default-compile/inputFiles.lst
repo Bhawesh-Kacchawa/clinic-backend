@@ -45,6 +45,7 @@
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/StaffQueueBookingResponse.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UndoQueueActionRequest.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UpdateAdminDoctorRequest.java
+/home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UpdateClinicContactRequest.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UpdateClinicPlanRequest.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UpdateClinicSessionByTypeRequest.java
 /home/bhawesh/Desktop/dental_backend/src/main/java/com/example/dentalbackend/dto/UpdateClinicSessionRequest.java
